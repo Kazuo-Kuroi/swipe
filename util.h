@@ -12,9 +12,7 @@ enum report_levels { DEBUG, WARN, ERR };
 
 char *string_lowercase(char *);
 int
-dump_data(UrlResource *rsrc, int sock, FILE *out,
-          int use_ssl,
-          mbedtls_ssl_context *ssl);
+dump_data(UrlResource *rsrc, int sock, FILE *out);
 char *strconcat(const char *, ...);
 char *base64(char *, int);
 void report(enum report_levels, char *, ...);

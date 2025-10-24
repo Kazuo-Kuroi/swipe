@@ -38,11 +38,11 @@ struct _HttpHeaderEntry {
 };
 
 #ifdef USE_SSL
-#include <mbedtls/net_sockets.h>
 #include <mbedtls/ssl.h>
 #include <mbedtls/entropy.h>
 #include <mbedtls/ctr_drbg.h>
 #include <mbedtls/x509_crt.h>
+#include <mbedtls/net_sockets.h>
 
 /* Simple wrapper struct for mbedTLS SSL session */
 typedef struct {
@@ -173,7 +173,7 @@ make_http_header(char *r)
     }
     h->header_list = list_new();
 
-    /* Skip the first line: "HTTP/1.X NNN Comment\r?\n" */
+    /* Skip the first line: "HTTP/1.1\r\n" */
     s = raw_header;
     while (*s != '\0' && *s != '\r' && *s != '\n') s++;
     while (*s != '\0' && isspace((unsigned char)*s)) s++;
@@ -415,253 +415,121 @@ stream_body_with_progress(UrlResource *rsrc, int fd, FILE *out, off_t already_wr
     return ok;
 }
 
-/*
- * Primary HTTP transfer function (HTTP only).
- * Follows the original snarf behavior: respects proxy if set, handles redirects,
- * and uses the progress API. No SSL support here.
- */
 int
 http_transfer(UrlResource *rsrc)
 {
-    FILE *out = NULL;
-    Url *u = NULL;
-    Url *proxy_url = NULL;
-    Url *redir_u = NULL;
-    char *request = NULL;
-    char *hdr_buf = NULL;
-    size_t hdr_end = 0;
-    HttpHeader *header = NULL;
-    char *len_string = NULL;
-    char *new_location = NULL;
+    Url *u = rsrc->url;
     int sock = 0;
-    int retval = 0;
-    off_t leftover_written = 0;
-    int redirected = 0;
+    FILE *out = NULL;
+    char *request = NULL;
+    int use_ssl = 0;
+    mbedtls_ssl_context ssl;
+    mbedtls_ssl_config conf;
+    int ret = 0;
 
-    if (redirect_count > REDIRECT_MAX) {
-        report(ERR, "redirection max count exceeded (looping redirect?)");
-        redirect_count = 0;
+
+    /* default port handling */
+    if (!u->port) {
+if (u->service_type == SERVICE_HTTPS) 
+
+            u->port = 443;
+        else
+            u->port = 80;
+    }
+
+    /* open connection */
+    sock = tcp_connect(u->host, u->port);
+    if (!sock)
+        return 0;
+
+    /* check for HTTPS */
+if (u->service_type == SERVICE_HTTPS) {
+
+        use_ssl = 1;
+        mbedtls_ssl_init(&ssl);
+        mbedtls_ssl_config_init(&conf);
+        mbedtls_ssl_config_defaults(&conf,
+            MBEDTLS_SSL_IS_CLIENT,
+            MBEDTLS_SSL_TRANSPORT_STREAM,
+            MBEDTLS_SSL_PRESET_DEFAULT);
+        mbedtls_ssl_conf_authmode(&conf, MBEDTLS_SSL_VERIFY_OPTIONAL);
+mbedtls_entropy_context entropy;
+mbedtls_ctr_drbg_context ctr_drbg;
+const char *pers = "snarf_ssl";
+
+mbedtls_entropy_init(&entropy);
+mbedtls_ctr_drbg_init(&ctr_drbg);
+
+ret = mbedtls_ctr_drbg_seed(&ctr_drbg, mbedtls_entropy_func, &entropy,
+                            (const unsigned char *) pers, strlen(pers));
+if (ret != 0) {
+    report(ERR, "Failed to seed RNG: %d", ret);
+    close(sock);
+    mbedtls_ssl_free(&ssl);
+    mbedtls_ssl_config_free(&conf);
+    return 0;
+}
+
+/* Attach RNG to SSL config */
+mbedtls_ssl_conf_rng(&conf, mbedtls_ctr_drbg_random, &ctr_drbg);
+        mbedtls_ssl_setup(&ssl, &conf);
+        mbedtls_ssl_set_hostname(&ssl, u->host);
+        mbedtls_ssl_set_bio(&ssl, &sock, mbedtls_net_send, mbedtls_net_recv, NULL);
+
+        if ((ret = mbedtls_ssl_handshake(&ssl)) != 0) {
+            report(ERR, "SSL handshake failed: %d", ret);
+            close(sock);
+            mbedtls_ssl_free(&ssl);
+            mbedtls_ssl_config_free(&conf);
+            return 0;
+        }
+    }
+
+    /* build and send the request */
+    request = build_request(rsrc);
+    if (!request) {
+        close(sock);
+        if (use_ssl) {
+            mbedtls_ssl_free(&ssl);
+            mbedtls_ssl_config_free(&conf);
+        }
         return 0;
     }
 
-    u = rsrc->url;
-    if (!u || !u->host || !*(u->host)) {
-        report(ERR, "no host specified");
-        return 0;
-    }
+    if (use_ssl)
+        mbedtls_ssl_write(&ssl, (unsigned char *)request, strlen(request));
+    else
+        write(sock, request, strlen(request));
 
-    if (!rsrc->proxy) rsrc->proxy = get_proxy("HTTP_PROXY");
+    free(request);
 
-    if (!rsrc->outfile) {
-        if (u->file) rsrc->outfile = strdup(u->file);
-        else rsrc->outfile = strdup("index.html");
-    }
-
-    if (!u->path) u->path = strdup("/");
-    if (!u->file) u->file = strdup("");
-    if (!u->port) u->port = 80;
-
-    rsrc->options |= default_opts;
-
-    /* Connect (via proxy or direct) and send request */
-    if (rsrc->proxy) {
-        proxy_url = url_new();
-        url_init(proxy_url, rsrc->proxy);
-        if (!proxy_url->port) proxy_url->port = 80;
-        if (!proxy_url->host) {
-            report(ERR, "bad proxy `%s'", rsrc->proxy);
-            retval = 0;
-            goto cleanup;
-        }
-        if (proxy_url->username) rsrc->proxy_username = strdup(proxy_url->username);
-        if (proxy_url->password) rsrc->proxy_password = strdup(proxy_url->password);
-
-        if (proxy_url->username && !proxy_url->password) {
-            char *prompt = NULL;
-            prompt = strconcat("Password for proxy ", proxy_url->username, "@",
-                               proxy_url->host, ": ", NULL);
-            proxy_url->password = strdup(getpass(prompt));
-            free(prompt);
-        }
-
-        sock = tcp_connect(proxy_url->host, proxy_url->port);
-        if (!sock) {
-            retval = 0;
-            goto cleanup;
-        }
-
-        /* For proxy GET the request line must contain full URL */
-        u->path = strdup("");
-        u->file = strdup(u->full_url);
-
-        request = build_request(rsrc);
-        if (!request) {
-            retval = 0;
-            goto cleanup;
-        }
-        if (write(sock, request, strlen(request)) != (ssize_t)strlen(request)) {
-            perror("write");
-            retval = 0;
-            goto cleanup;
-        }
-    } else {
-        sock = tcp_connect(u->host, u->port);
-        if (!sock) {
-            retval = 0;
-            goto cleanup;
-        }
-
-        request = build_request(rsrc);
-        if (!request) {
-            retval = 0;
-            goto cleanup;
-        }
-        if (write(sock, request, strlen(request)) != (ssize_t)strlen(request)) {
-            perror("write");
-            retval = 0;
-            goto cleanup;
-        }
-    }
-
-    /* open outfile now so we can write leftover body immediately */
+    /* open output file */
     out = open_outfile(rsrc);
     if (!out) {
         report(ERR, "opening %s: %s", rsrc->outfile, strerror(errno));
-        retval = 0;
-        goto cleanup;
-    }
-
-    /* read full header (and any leftover body bytes) */
-    hdr_buf = read_until_headers(sock, &hdr_end);
-    if (!hdr_buf) {
-        /* If we failed to read headers, stream remaining raw data to file */
-        /* Attempt to drain whatever is left */
-        stream_body_with_progress(rsrc, sock, out, 0);
-        retval = 0;
-        goto cleanup;
-    }
-
-    /* Separate header from body */
-    if (hdr_end > 0 && hdr_end <= strlen(hdr_buf)) {
-        char *hdr_copy = NULL;
-        size_t header_len = hdr_end;
-
-        hdr_copy = (char *)malloc(header_len + 1);
-        if (!hdr_copy) {
-            retval = 0;
-            goto cleanup;
+        if (use_ssl) {
+            mbedtls_ssl_free(&ssl);
+            mbedtls_ssl_config_free(&conf);
         }
-        memcpy(hdr_copy, hdr_buf, header_len);
-        hdr_copy[header_len] = '\0';
-
-        header = make_http_header(hdr_copy);
-        free(hdr_copy);
-    } else {
-        header = NULL;
+        close(sock);
+        return 0;
     }
 
-    if (rsrc->options & OPT_VERBOSE) {
-        if (hdr_end > 0) {
-            fwrite(hdr_buf, 1, hdr_end, stderr);
-        } else {
-            /* print all we have */
-            fwrite(hdr_buf, 1, strlen(hdr_buf), stderr);
-        }
-    }
+    /* read response body */
+    if (use_ssl)
+        ret = dump_data_ssl(rsrc, &ssl, out);
+    else
+        ret = dump_data(rsrc, sock, out);
 
-    /* If server didn't speak HTTP (no HTTP/ in status), just write everything read and stream the rest */
-    if (!hdr_buf || (hdr_end >= 4 && !(hdr_buf[0]=='H' && hdr_buf[1]=='T' && hdr_buf[2]=='T' && hdr_buf[3]=='P'))) {
-        /* write all bytes we read */
-        if (hdr_buf) {
-            size_t have = strlen(hdr_buf);
-            if (have > 0) {
-                if (fwrite(hdr_buf, 1, have, out) != have) {
-                    perror("write");
-                    retval = 0;
-                    goto cleanup;
-                }
-                leftover_written = (off_t)have;
-            }
-        }
-        /* stream remainder */
-        if (!stream_body_with_progress(rsrc, sock, out, leftover_written)) {
-            retval = 0;
-            goto cleanup;
-        }
-        retval = 1;
-        goto cleanup;
+    /* cleanup */
+    if (use_ssl) {
+        mbedtls_ssl_close_notify(&ssl);
+        mbedtls_ssl_free(&ssl);
+        mbedtls_ssl_config_free(&conf);
     }
+    close(sock);
+    fclose(out);
 
-    /* Handle redirects (3xx) if present */
-    new_location = get_header_value("location", header);
-    if (hdr_buf && hdr_buf[9] && hdr_buf[9] == '3' && new_location) {
-        redir_u = url_new();
-        /* preserve username/password */
-        if (u->username) redir_u->username = strdup(u->username);
-        if (u->password) redir_u->password = strdup(u->password);
-        url_init(redir_u, new_location);
-        rsrc->url = redir_u;
-        redirect_count++;
-        redirected = 1;
-        /* cleanup and call transfer() */
-        free(new_location);
-        retval = transfer(rsrc);
-        goto cleanup;
-    }
-    if (new_location) free(new_location);
-
-    /* handle 4xx/5xx errors */
-    if (hdr_buf && hdr_buf[9] && (hdr_buf[9] == '4' || hdr_buf[9] == '5')) {
-        int j;
-        char *status = strdup(hdr_buf);
-        for (j = 0; status[j] && status[j] != '\n'; j++);
-        status[j] = '\0';
-        report(ERR, "HTTP error from server: %s", status);
-        free(status);
-        retval = 0;
-        goto cleanup;
-    }
-
-    /* Determine content length if present */
-    len_string = get_header_value("content-length", header);
-    if (len_string) {
-        rsrc->outfile_size = (off_t)atoi(len_string);
-        free(len_string);
-    }
-
-    /* If we have leftover body bytes after header, write them first */
-    if (hdr_buf && hdr_end < strlen(hdr_buf)) {
-        size_t leftover = strlen(hdr_buf) - hdr_end;
-        if (leftover > 0) {
-            if (fwrite(hdr_buf + hdr_end, 1, leftover, out) != leftover) {
-                perror("write");
-                retval = 0;
-                goto cleanup;
-            }
-            leftover_written = (off_t)leftover;
-        }
-    } else {
-        leftover_written = 0;
-    }
-
-    /* Stream the rest of the body, reporting progress (start with leftover_written) */
-    if (!stream_body_with_progress(rsrc, sock, out, leftover_written)) {
-        retval = 0;
-        goto cleanup;
-    }
-
-    retval = 1;
-
-cleanup:
-    free_http_header(header);
-    if (hdr_buf) free(hdr_buf);
-    if (request) free(request);
-    if (sock) close(sock);
-    if (out) fclose(out);
-    if (proxy_url) {
-        if (proxy_url->host) free(proxy_url->host);
-        free(proxy_url);
-    }
-    /* If we redirected, transfer() already handled the work; redirect_count was incremented. */
-    return retval;
+    return ret;
 }
+

@@ -4,7 +4,7 @@
 
 CC      = cc
 # DO NOT USE -O2 or -O3
-CFLAGS  = -g -I. 
+CFLAGS  = -g -I. -DUSE_SSL
 PREFIX  = /usr/local
 
 MBEDTLS_CFLAGS ?= -I/usr/pkg/include
