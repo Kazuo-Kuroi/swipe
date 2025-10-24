@@ -1,0 +1,24 @@
+.POSIX:
+
+.SUFFIXES: .c .o
+
+CC      = cc
+# DO NOT USE -O2 or -O3
+CFLAGS  = -O1 -I. 
+PREFIX  = /usr/local
+
+MBEDTLS_CFLAGS ?= -I/usr/pkg/include
+MBEDTLS_LDFLAGS ?= /usr/pkg/lib/libmbedtls.a /usr/pkg/lib/libmbedx509.a /usr/pkg/lib/libmbedcrypto.a
+
+OBJS = ftp.o http.o llist.o options.o snarf.o url.o util.o gopher.o
+
+all: snarf
+
+snarf: $(OBJS)
+	$(CC) $(CFLAGS) -o $@ $(OBJS) $(MBEDTLS_LDFLAGS)
+
+.c.o:
+	$(CC) $(CFLAGS) $(MBEDTLS_CFLAGS) -c $<
+
+clean:
+	rm -f *.o snarf
