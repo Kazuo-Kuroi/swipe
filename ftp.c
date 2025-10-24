@@ -71,14 +71,14 @@ send_control(int sock, char *string, ...)
         s = va_arg(args, char *);
         while( s ) {
                 newline = strconcat(line, s, NULL);
-                safe_free(line);
+                free(line);
                 line = newline;
                 s = va_arg(args, char *);
         }
         va_end(args);
 
         write(sock, line, strlen(line));
-        safe_free(line);
+        free(line);
 }
 
 
@@ -174,14 +174,14 @@ get_passive_sock(UrlResource *rsrc, int control)
 
         if( !((line = get_line(rsrc, control)) &&
               check_numeric("227", line)) ) {
-                safe_free(line);
+                free(line);
                 return 0;
         }
 
         orig_line = line;
 
         if( strlen(line) < 4 ) {
-                safe_free(line);
+                free(line);
                 return 0;
         }
 
@@ -212,12 +212,12 @@ get_passive_sock(UrlResource *rsrc, int control)
         addr[1] = atoi(line);
         
         if( connect(sock, (struct sockaddr *)&sa, sizeof(sa)) < 0 ) {
-                safe_free(orig_line);
+                free(orig_line);
                 perror("connect");
                 return -1;
         }
 
-        safe_free(orig_line);
+        free(orig_line);
         return sock;
 }
 
@@ -257,10 +257,10 @@ get_sock(UrlResource *rsrc, int control)
 
         if( !((line = get_line(rsrc, control)) && 
               check_numeric("200", line)) ) {
-                safe_free(line);
+                free(line);
                 return 0;
         }
-        safe_free(line);
+        free(line);
         
         return sock;
 }
@@ -299,7 +299,7 @@ ftp_transfer(UrlResource *rsrc)
                 return 0;
 
         if( !check_numeric("220", line) ) {
-                safe_free(line);
+                free(line);
                 report(ERR, "bad server greeting: %s");
                 return 0;
         }
@@ -313,21 +313,21 @@ ftp_transfer(UrlResource *rsrc)
         /* do the password dance */
         if( !check_numeric("230", line) ) {
                 if( !check_numeric("331", line)) {
-                        safe_free(line);
+                        free(line);
                         report(ERR, "bad/unexpected response: %s", line);
                         return 0;
                 } else {
-                        safe_free(line);
+                        free(line);
 
                         send_control(sock, "PASS ", u->password, "\r\n", NULL);
                         
                         if( !((line = get_line(rsrc, sock)) &&
                               check_numeric("230", line)) ) {
-                                safe_free(line);
+                                free(line);
                                 report(ERR, "login failed");
                                 return 0;
                         }
-                        safe_free(line);
+                        free(line);
                 }
         }
         
@@ -336,18 +336,18 @@ ftp_transfer(UrlResource *rsrc)
 
         if( !(line = get_line(rsrc, sock)) )
                 return 0;
-        safe_free(line);
+        free(line);
 
         if( u->path ) {
                 send_control(sock, "CWD ", u->path, "\r\n", NULL);
                 
                 if( !((line = get_line(rsrc, sock)) &&
                       check_numeric("250", line)) ) {
-                        safe_free(line);
+                        free(line);
                         close_quit(sock);
                         return 0;
                 }
-                safe_free(line);
+                free(line);
         }
         
         /* finally, the good stuff */
@@ -386,13 +386,13 @@ ftp_transfer(UrlResource *rsrc)
 
                 if( !((line = get_line(rsrc, sock)) &&
                     check_numeric("350", line)) ) {
-                        safe_free(line);
+                        free(line);
                         close_quit(sock);
                         report(ERR, "server does not support FTP resume, "
                                "try again without -r");
                         return 0;
                 }
-                safe_free(line);
+                free(line);
         }
 
         if (u->file)
@@ -402,7 +402,7 @@ ftp_transfer(UrlResource *rsrc)
 
         if( !((line = get_line(rsrc, sock)) &&
               (check_numeric("150", line) || check_numeric("125", line))) ) {
-                safe_free(line);
+                free(line);
                 close_quit(sock);
                 return 0;
         }
@@ -412,7 +412,7 @@ ftp_transfer(UrlResource *rsrc)
 
         /*        rsrc->outfile_size = guess_file_size(line); */
 
-        safe_free(line);
+        free(line);
 
         if( ! (out = open_outfile(rsrc)) ) {
                 report(ERR, "opening %s: %s", rsrc->outfile, 
@@ -424,10 +424,10 @@ ftp_transfer(UrlResource *rsrc)
         retval = dump_data(rsrc, data_sock, out);
 
         line = get_line(rsrc, sock); /* 226 Transfer complete */
-        safe_free(line);
+        free(line);
         send_control(sock, "QUIT\r\n", NULL);
         line = get_line(rsrc, sock); /* 221 Goodbye */
-        safe_free(line);
+        free(line);
 
 
         fclose(out);

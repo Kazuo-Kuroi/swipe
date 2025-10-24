@@ -115,7 +115,7 @@ get_proxy(const char *firstchoice)
         help = safe_strdup(firstchoice);
         string_lowercase(help);
         proxy = getenv(help);
-        safe_free(help);
+        free(help);
         if( proxy )
                 return proxy;
 

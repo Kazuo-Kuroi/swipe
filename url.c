@@ -11,17 +11,6 @@
 #include "url.h"
 #include "util.h"
 
-/*
-void
-safe_free(void *ptr)
-{
-        if( ptr ) {
-                debug("safe_free [%p]", ptr);
-                free(ptr);
-                ptr = NULL;
-        }
-}
-*/
 
 int
 is_probably_an_url(char *string)
@@ -273,12 +262,12 @@ url_destroy(Url *u)
         if( !u )
                 return;
         
-        safe_free(u->full_url);
-        safe_free(u->username);
-        safe_free(u->password);
-        safe_free(u->host);
-        safe_free(u->path);
-        safe_free(u->file);
+        free(u->full_url);
+        free(u->username);
+        free(u->password);
+        free(u->host);
+        free(u->path);
+        free(u->file);
 }
         
 
@@ -311,7 +300,7 @@ url_resource_destroy(UrlResource *rsrc)
         if(rsrc->url)
                 url_destroy(rsrc->url);
 
-        safe_free(rsrc->outfile);
+        free(rsrc->outfile);
 
         free(rsrc);
 }
