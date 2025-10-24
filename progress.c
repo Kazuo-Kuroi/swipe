@@ -10,8 +10,12 @@
 #include <sys/stat.h>
 #include <netinet/in.h>
 
+#include "options.h"
 #include "progress.h"
+#include "url.h"
 #include "config.h"
+
+char output_buf[BUFSIZ];
 
 double double_time(void) {
 #ifdef HAVE_GETTIMEOFDAY
@@ -203,5 +207,5 @@ progress_destroy(Progress *p)
 
         fflush(stderr);
 
-        safe_free(p);
+        free(p);
 }

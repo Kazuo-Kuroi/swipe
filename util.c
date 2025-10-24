@@ -36,7 +36,7 @@
 #include "options.h"
 
 
-char output_buf[BUFSIZ];
+//char output_buf[BUFSIZ];
 
 
 #ifndef HAVE_STRERROR

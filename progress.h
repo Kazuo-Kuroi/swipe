@@ -1,6 +1,8 @@
 #ifndef PROGRESS_H
 #define PROGRESS_H
 
+typedef struct _UrlResource UrlResource;
+
 typedef struct _Progress Progress;
 
 struct _Progress {
