@@ -46,12 +46,6 @@
 /* Define if you have the <sys/ioctl.h> header file.  */
 #define HAVE_SYS_IOCTL_H 1
 
-/* Name of package */
-#define PACKAGE "snarf"
-
-/* Version number of package */
-#define VERSION "7.0"
-
 /* Define if compiler has function prototypes */
 #define PROTOTYPES 1
 

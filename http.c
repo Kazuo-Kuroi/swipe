@@ -43,63 +43,70 @@ struct _HttpHeaderEntry {
         char *value;
 };
 
-
-static HttpHeader *
-make_http_header(char *r)
+static HttpHeader *make_http_header(const char *raw)
 {
-        HttpHeader *h		= NULL;
-        HttpHeaderEntry	*he 	= NULL;
-        char *s			= NULL;
-        char *raw_header	= NULL;
-        char *raw_header_head	= NULL;
+    HttpHeader *h;
+    const char *line, *next;
+    
+    h = (HttpHeader *) malloc(sizeof(HttpHeader));
+    if (!h) return NULL;
 
-        raw_header = strdup(r);
-        /* Track this to free at the end */
-        raw_header_head = raw_header;
-        
-        h = malloc(sizeof(HttpHeader));
-        h->header_list = list_new();
+    h->header_list = list_new();
 
-        /* Skip the first line: "HTTP/1.X NNN Comment\r?\n" */
-        s = raw_header;
-        while (*s != '\0' && *s != '\r' && *s != '\n') {
-                s++;
+    /* Skip status line: "HTTP/1.x 200 OK\r\n" */
+    line = raw;
+    next = strchr(line, '\n');
+    if (next) line = next + 1;
+
+    /* Loop over remaining lines */
+    while (*line) {
+        /* End of headers is empty line */
+        if ((line[0] == '\r' && line[1] == '\n') || line[0] == '\n')
+            break;
+
+        /* Find end of current line */
+        next = strchr(line, '\n');
+        {
+            size_t line_len;
+            const char *colon;
+            HttpHeaderEntry *he;
+
+            line_len = next ? (size_t)(next - line) : strlen(line);
+
+            /* Find colon separating key and value */
+            colon = memchr(line, ':', line_len);
+            if (!colon) {
+                /* Malformed line; skip */
+                line = next ? next + 1 : line + line_len;
+                continue;
+            }
+
+            /* Allocate header entry */
+            he = (HttpHeaderEntry *) malloc(sizeof(HttpHeaderEntry));
+            if (!he) return h; /* partial list if malloc fails */
+
+            /* Key = part before colon */
+            he->key = strndup(line, colon - line);
+            string_lowercase(he->key);
+
+            /* Value = part after colon + optional space */
+            {
+                const char *val_start = colon + 1;
+                size_t val_len;
+
+                if (*val_start == ' ') val_start++;
+                val_len = line_len - (val_start - line);
+                he->value = strndup(val_start, val_len);
+            }
+
+            list_append(h->header_list, he);
+
+            /* Move to next line */
+            line = next ? next + 1 : line + line_len;
         }
-        while (*s != '\0' && isspace(*s)) {
-                s++;
-        }
+    }
 
-        raw_header = s;
-
-        s = strstr(raw_header, ": ");
-        while (s) {
-                /* Set ':' to '\0' to terminate the key */
-                *s++ = '\0'; 
-                he = malloc(sizeof(HttpHeaderEntry));
-                he->key = strdup(raw_header);
-                /* Make it lowercase so we can lookup case-insensitive */
-                string_lowercase(he->key);
-
-                /* Now get the value */
-                s++;
-                raw_header = s;
-                while (*s != '\0' && *s != '\r' && *s != '\n') {
-                        s++;
-                }
-                *s++ = '\0';
-                he->value = strdup(raw_header);
-                list_append(h->header_list, he);
-
-                /* Go to the next line */
-                while (*s != '\0' && isspace(*s)) {
-                        s++;
-                }
-                raw_header = s;
-                s = strstr(raw_header, ": ");
-        }
-
-        free(raw_header_head);
-        return h;
+    return h;
 }
 
 
@@ -153,435 +160,392 @@ get_header_value(char *key, HttpHeader *header)
         return NULL;
 }
 
-
-static char *
-get_raw_header(int fd)
+static char *get_raw_header(int fd)
 {
-        char *header = NULL;
-        char buf[BUFSIZE]; 	/* this whole function is pathetic. please
-                                   rewrite it for me. */
-        int bytes_read = 0;
-        int total_read = 0;
+    size_t bufsize = 1024;
+    size_t len = 0;
+    char *header;
+    ssize_t n;
+    char chunk[512];
 
-        header = strdup("");
+    header = (char *) malloc(bufsize);
+    if (!header) return NULL;
 
-        buf[0] = buf[1] = buf[2] = '\0';
-
-        while( (bytes_read = read(fd, buf, 1)) ) {
-                total_read += bytes_read;
-
-                header = strconcat(header, buf, NULL);
-                if( total_read > 1) {
-                        if( strcmp(header + (total_read - 2), "\n\n") == 0 )
-                                break;
-                }
-
-                if( total_read > 3 ) {
-                        if( strcmp(header + (total_read - 4), "\r\n\r\n") 
-                            == 0 )
-                                break;
-                }
+    /* Read chunks from socket until end of headers */
+    while ((n = read(fd, chunk, sizeof(chunk))) > 0) {
+        /* Grow buffer if needed */
+        if (len + n + 1 > bufsize) {
+            bufsize *= 2;
+            header = (char *) realloc(header, bufsize);
+            if (!header) return NULL;
         }
 
-        return header;
+        memcpy(header + len, chunk, n);
+        len += n;
+        header[len] = '\0';
+
+        /* Look for end-of-headers marker: \r\n\r\n or \n\n */
+        if (len >= 4 &&
+            ((memcmp(header + len - 4, "\r\n\r\n", 4) == 0) ||
+             (len >= 2 && memcmp(header + len - 2, "\n\n", 2) == 0))) {
+            break;
+        }
+    }
+
+    return header;
 }
 
-static char *
-get_request(UrlResource *rsrc)
+static char *get_request(UrlResource *rsrc)
 {
-        char *request = NULL;
-        char *auth = NULL;
-        char buf[BUFSIZE];
-        Url *u;
-        off_t file_size;
+    Url *u;
+    char *request;
+    char *auth;
+    char buf[BUFSIZE];
+    off_t file_size;
 
-        u = rsrc->url;
+    /* URL we're requesting */
+    u = rsrc->url;
 
-        request = strconcat("GET ", u->path, u->file, " HTTP/1.0\r\n", 
-                            "Host: ", u->host, "\r\n", NULL);
+    /* Start with the GET line and Host header */
+    request = strconcat("GET ", u->path, u->file, " HTTP/1.0\r\n",
+                        "Host: ", u->host, "\r\n", NULL);
 
-        if( u->username && u->password ) {
-                auth = strconcat( u->username, ":", u->password, NULL);
-                auth = base64(auth, strlen(auth));
-                request = strconcat(request, "Authorization: Basic ",
-                                    auth, "\r\n", NULL);
-        }
+    /* Add HTTP Basic Auth if username/password present */
+    if (u->username && u->password) {
+        auth = strconcat(u->username, ":", u->password, NULL);
+        auth = base64(auth, strlen(auth));
+        request = strconcat(request, "Authorization: Basic ", auth, "\r\n", NULL);
+    }
 
-        if( rsrc->proxy_username && rsrc->proxy_password ) {
-                auth = strconcat( rsrc->proxy_username, ":", 
-                                  rsrc->proxy_password, NULL);
-                auth = base64(auth, strlen(auth));
-                request = strconcat(request, "Proxy-Authorization: Basic ",
-                                    auth, "\r\n", NULL);
-        }
+    /* Add Proxy Authorization if credentials present */
+    if (rsrc->proxy_username && rsrc->proxy_password) {
+        auth = strconcat(rsrc->proxy_username, ":", rsrc->proxy_password, NULL);
+        auth = base64(auth, strlen(auth));
+        request = strconcat(request, "Proxy-Authorization: Basic ", auth, "\r\n", NULL);
+    }
 
-        if( (rsrc->options & OPT_RESUME) 
-            && (file_size = get_file_size(rsrc->outfile)) ) {
-                sprintf(buf, "%ld-", (long int )file_size);
-                request = strconcat(request, "Range: bytes=", buf, "\r\n",
-                                    NULL);
-        }
+    /* Add Range header if resuming a download */
+    if ((rsrc->options & OPT_RESUME) &&
+        (file_size = get_file_size(rsrc->outfile))) {
+        sprintf(buf, "%ld-", (long int)file_size);
+        request = strconcat(request, "Range: bytes=", buf, "\r\n", NULL);
+    }
 
-        /* Use user's SNARF_HTTP_USER_AGENT env. var if present,
-           as they might want to spoof some discriminant sites.
-           (Or just increase the hit count for their favorite
-           browser.)  Alternately, use Mozilla or MSIE's User-Agent
-           strings based on options set.  */
+    /* Set User-Agent: environment variable overrides everything */
+    request = strconcat(request, "User-Agent: ", NULL);
 
-        request = strconcat(request, "User-Agent: ", NULL);
+    if (getenv("SNARF_HTTP_USER_AGENT")) {
+        request = strconcat(request, getenv("SNARF_HTTP_USER_AGENT"), NULL);
+    } else if (rsrc->options & OPT_BE_MOZILLA) {
+        request = strconcat(request, MOZILLA_USER_AGENT, NULL);
+    } else if (rsrc->options & OPT_BE_MSIE) {
+        request = strconcat(request, MSIE_USER_AGENT, NULL);
+    } else {
+        request = strconcat(request, USER_AGENT, NULL);
+    }
 
-        if (getenv("SNARF_HTTP_USER_AGENT")) {
-            request = strconcat(request, getenv("SNARF_HTTP_USER_AGENT"), 
-                                NULL);
-        } else if (rsrc->options & OPT_BE_MOZILLA) {
-            request = strconcat(request, MOZILLA_USER_AGENT, NULL);
-        } else if (rsrc->options & OPT_BE_MSIE) {
-            request = strconcat(request, MSIE_USER_AGENT, NULL);
-        } else {            /* let snarf be snarf :-) */
-            request = strconcat(request, USER_AGENT, NULL);
-        }
-        /* This CRLF pair closes the User-Agent key-value set. */
-        request = strconcat(request, "\r\n", NULL);
+    /* Close User-Agent header */
+    request = strconcat(request, "\r\n", NULL);
 
-        /* If SNARF_HTTP_REFERER is set, spoof it. */
-        if (getenv("SNARF_HTTP_REFERER")) {
-                request = strconcat(request, "Referer: ",
-                                    getenv("SNARF_HTTP_REFERER"),
-                                    "\r\n", NULL);
-        }
-        
-        request = strconcat(request, "\r\n", NULL);
+    /* Optional Referer header */
+    if (getenv("SNARF_HTTP_REFERER")) {
+        request = strconcat(request, "Referer: ", getenv("SNARF_HTTP_REFERER"), "\r\n", NULL);
+    }
 
-        return request;
+    /* End of headers */
+    request = strconcat(request, "\r\n", NULL);
+
+    return request;
 }
 
-
-int
-http_transfer(UrlResource *rsrc)
+/* 
+ * Connect to a host, either directly or via a proxy, optionally using SSL.
+ * Returns: 1 on success, 0 on failure.
+ * Out parameters:
+ *   sock_fd -> connected TCP socket
+ *   ssl_ctx -> initialized SSL context if use_ssl != 0
+ */
+static int connect_to_host(const char *host, int port, int use_ssl,
+                           int *sock_fd,
+                           mbedtls_ssl_context *ssl,
+                           mbedtls_ssl_config *conf,
+                           mbedtls_ctr_drbg_context *ctr_drbg,
+                           mbedtls_entropy_context *entropy)
 {
-        FILE *out 		= NULL;
-        Url *u			= NULL;
-        Url *proxy_url		= NULL;
-        Url *redir_u		= NULL;
-        char *request		= NULL;
-        char *raw_header	= NULL;
-        HttpHeader *header	= NULL;
-        char *len_string 	= NULL;
-        char *new_location	= NULL;
-        char buf[BUFSIZE];
-        int sock 		= 0;
-        ssize_t bytes_read	= 0;
-        int retval		= 0;
-        int i;
-    mbedtls_net_context server_fd;
+    const char *pers = "snarf_https";
+    int ret;
+
+    /* Connect TCP first */
+    *sock_fd = tcp_connect(host, port);
+    if (!*sock_fd) {
+        report(ERR, "Could not connect to %s:%d", host, port);
+        return 0;
+    }
+
+    /* If no SSL, we are done */
+    if (!use_ssl)
+        return 1;
+
+    /* Initialize mbedTLS structures */
+    mbedtls_ssl_init(ssl);
+    mbedtls_ssl_config_init(conf);
+    mbedtls_ctr_drbg_init(ctr_drbg);
+    mbedtls_entropy_init(entropy);
+
+    if ((ret = mbedtls_ctr_drbg_seed(ctr_drbg, mbedtls_entropy_func, entropy,
+                                     (const unsigned char *)pers, strlen(pers))) != 0) {
+        report(ERR, "Failed to initialize RNG");
+        return 0;
+    }
+
+    if ((ret = mbedtls_ssl_config_defaults(conf,
+                                           MBEDTLS_SSL_IS_CLIENT,
+                                           MBEDTLS_SSL_TRANSPORT_STREAM,
+                                           MBEDTLS_SSL_PRESET_DEFAULT)) != 0) {
+        report(ERR, "SSL config failed");
+        return 0;
+    }
+
+    mbedtls_ssl_conf_authmode(conf, MBEDTLS_SSL_VERIFY_OPTIONAL);
+    mbedtls_ssl_conf_rng(conf, mbedtls_ctr_drbg_random, ctr_drbg);
+
+    if ((ret = mbedtls_ssl_setup(ssl, conf)) != 0) {
+        report(ERR, "SSL setup failed");
+        return 0;
+    }
+
+    /* Set hostname for SNI and verification */
+    mbedtls_ssl_set_hostname(ssl, host);
+
+    /* Bind SSL context to TCP socket */
+    mbedtls_ssl_set_bio(ssl, sock_fd, mbedtls_net_send, mbedtls_net_recv, NULL);
+
+    /* Perform SSL handshake */
+    if ((ret = mbedtls_ssl_handshake(ssl)) != 0) {
+        char errbuf[128];
+        mbedtls_strerror(ret, errbuf, sizeof(errbuf));
+        report(ERR, "SSL handshake failed: %s", errbuf);
+        return 0;
+    }
+
+    return 1;
+}
+
+/* Cleanup SSL structures if use_ssl != 0 */
+static void cleanup_ssl(int use_ssl,
+                        mbedtls_ssl_context *ssl,
+                        mbedtls_ssl_config *conf,
+                        mbedtls_ctr_drbg_context *ctr_drbg,
+                        mbedtls_entropy_context *entropy)
+{
+    if (!use_ssl)
+        return;
+
+    mbedtls_ssl_close_notify(ssl);
+    mbedtls_ssl_free(ssl);
+    mbedtls_ssl_config_free(conf);
+    mbedtls_ctr_drbg_free(ctr_drbg);
+    mbedtls_entropy_free(entropy);
+}
+
+int http_transfer(UrlResource *rsrc)
+{
+    FILE *out = NULL;
+    Url *u = rsrc->url;
+    Url *proxy_url = NULL;
+    Url *redir_u = NULL;
+    char *request = NULL;
+    char *raw_header = NULL;
+    HttpHeader *header = NULL;
+    char *len_string = NULL;
+    char *new_location = NULL;
+    char buf[BUFSIZE];
+    int sock = 0;
+    ssize_t bytes_read = 0;
+    int retval = 0;
+    int use_ssl = 0;
+    int i;
+
     mbedtls_ssl_context ssl;
     mbedtls_ssl_config conf;
     mbedtls_ctr_drbg_context ctr_drbg;
     mbedtls_entropy_context entropy;
 
-        /* make sure we haven't recursed too much */
-
-        if( redirect_count > REDIRECT_MAX ) {
-                report(ERR, "redirection max count exceeded " 
-                      "(looping redirect?)");
-                redirect_count = 0;
-                return 0;
-        }
-
-
-        /* make sure everything's initialized to something useful */
-        u = rsrc->url;
-     
-        if( ! *(u->host) ) {
-                report(ERR, "no host specified");
-                return 0;
-        }
-
-        /* fill in proxyness */
-        if( !rsrc->proxy ) {
-                rsrc->proxy = get_proxy("HTTP_PROXY");
-        }
-
-        if( !rsrc->outfile ) {
-                if( u->file ) 
-                        rsrc->outfile = strdup(u->file);
-                else
-                        rsrc->outfile = strdup("index.html");
-        }
-
-        if( !u->path )
-                u->path = strdup("/");
-
-        if( !u->file )
-                u->file = strdup("");  /* funny looking */
-
-int use_ssl = 0;
-
-if (strncmp(u->full_url, "https://", 8) == 0) {
-    use_ssl = 1;
-    if (!u->port)
-        u->port = 443;
-} else {
-    if (!u->port)
-        u->port = 80;
-}
-
-        rsrc->options |= default_opts;
-                
-        /* send the request to either the proxy or the remote host */
-        if( rsrc->proxy ) {
-                proxy_url = url_new();
-                url_init(proxy_url, rsrc->proxy);
-                
-                if( !proxy_url->port ) 
-                        proxy_url->port = 80;
-
-                if( !proxy_url->host ) {
-                        report(ERR, "bad proxy `%s'", rsrc->proxy);
-                        return 0;
-                }
-
-                if( proxy_url->username )
-                        rsrc->proxy_username = strdup(proxy_url->username);
-
-                if( proxy_url->password )
-                        rsrc->proxy_password = strdup(proxy_url->password);
-
-                /* Prompt for proxy password if not specified */
-                if( proxy_url->username && !proxy_url->password ) {
-                        char *prompt = NULL;
-                        prompt = strconcat("Password for proxy ",
-                                           proxy_url->username, "@",
-                                           proxy_url->host, ": ", NULL);
-                        proxy_url->password = strdup(getpass(prompt));
-                        free(prompt);
-                }
-
-                if( ! (sock = tcp_connect(proxy_url->host, proxy_url->port)) )
-                        return 0;
-mbedtls_net_context ssl_fd;
-mbedtls_ssl_context ssl;
-mbedtls_ssl_config conf;
-mbedtls_ctr_drbg_context ctr_drbg;
-mbedtls_entropy_context entropy;
-const char *pers = "snarf_https";
-
-if (use_ssl) {
-    mbedtls_net_init(&ssl_fd);
-    mbedtls_ssl_init(&ssl);
-    mbedtls_ssl_config_init(&conf);
-    mbedtls_ctr_drbg_init(&ctr_drbg);
-    mbedtls_entropy_init(&entropy);
-
-    if (mbedtls_ctr_drbg_seed(&ctr_drbg, mbedtls_entropy_func, &entropy,
-                              (const unsigned char *)pers, strlen(pers)) != 0) {
-        report(ERR, "Failed to initialize RNG");
-        goto cleanup;
+    if (redirect_count > REDIRECT_MAX) {
+        report(ERR, "Redirection max count exceeded (looping redirect?)");
+        redirect_count = 0;
+        return 0;
     }
 
-    if (mbedtls_ssl_config_defaults(&conf,
-            MBEDTLS_SSL_IS_CLIENT,
-            MBEDTLS_SSL_TRANSPORT_STREAM,
-            MBEDTLS_SSL_PRESET_DEFAULT) != 0) {
-        report(ERR, "SSL config failed");
-        goto cleanup;
+    if (!u->host || !*(u->host)) {
+        report(ERR, "No host specified");
+        return 0;
     }
 
-    mbedtls_ssl_conf_authmode(&conf, MBEDTLS_SSL_VERIFY_OPTIONAL);
-    mbedtls_ssl_conf_rng(&conf, mbedtls_ctr_drbg_random, &ctr_drbg);
+    if (!rsrc->proxy)
+        rsrc->proxy = get_proxy("HTTP_PROXY");
 
-    if (mbedtls_ssl_setup(&ssl, &conf) != 0) {
-        report(ERR, "SSL setup failed");
-        goto cleanup;
-    }
-
-    mbedtls_ssl_set_hostname(&ssl, u->host);
-    mbedtls_ssl_set_bio(&ssl, &sock, mbedtls_net_send, mbedtls_net_recv, NULL);
-
-    int ret;
-    if ((ret = mbedtls_ssl_handshake(&ssl)) != 0) {
-        char errbuf[128];
-        mbedtls_strerror(ret, errbuf, sizeof(errbuf));
-        report(ERR, "SSL handshake failed: %s", errbuf);
-        goto cleanup;
-    }
-}
-
-                u->path = strdup("");
-                u->file = strdup(u->full_url);
-                request = get_request(rsrc);
-
-if (use_ssl)
-    mbedtls_ssl_write(&ssl, (const unsigned char *)request, strlen(request));
-else
-    write(sock, request, strlen(request));
-
-        } else /* no proxy */ {
-
-                if( ! (sock = tcp_connect(u->host, u->port)) )
-                        return 0;
-mbedtls_net_context ssl_fd;
-mbedtls_ssl_context ssl;
-mbedtls_ssl_config conf;
-mbedtls_ctr_drbg_context ctr_drbg;
-mbedtls_entropy_context entropy;
-const char *pers = "snarf_https";
-
-if (use_ssl) {
-    mbedtls_net_init(&ssl_fd);
-    mbedtls_ssl_init(&ssl);
-    mbedtls_ssl_config_init(&conf);
-    mbedtls_ctr_drbg_init(&ctr_drbg);
-    mbedtls_entropy_init(&entropy);
-
-    if (mbedtls_ctr_drbg_seed(&ctr_drbg, mbedtls_entropy_func, &entropy,
-                              (const unsigned char *)pers, strlen(pers)) != 0) {
-        report(ERR, "Failed to initialize RNG");
-        goto cleanup;
-    }
-
-    if (mbedtls_ssl_config_defaults(&conf,
-            MBEDTLS_SSL_IS_CLIENT,
-            MBEDTLS_SSL_TRANSPORT_STREAM,
-            MBEDTLS_SSL_PRESET_DEFAULT) != 0) {
-        report(ERR, "SSL config failed");
-        goto cleanup;
-    }
-
-    mbedtls_ssl_conf_authmode(&conf, MBEDTLS_SSL_VERIFY_OPTIONAL);
-    mbedtls_ssl_conf_rng(&conf, mbedtls_ctr_drbg_random, &ctr_drbg);
-
-    if (mbedtls_ssl_setup(&ssl, &conf) != 0) {
-        report(ERR, "SSL setup failed");
-        goto cleanup;
-    }
-
-    mbedtls_ssl_set_hostname(&ssl, u->host);
-    mbedtls_ssl_set_bio(&ssl, &sock, mbedtls_net_send, mbedtls_net_recv, NULL);
-
-    int ret;
-    if ((ret = mbedtls_ssl_handshake(&ssl)) != 0) {
-        char errbuf[128];
-        mbedtls_strerror(ret, errbuf, sizeof(errbuf));
-        report(ERR, "SSL handshake failed: %s", errbuf);
-        goto cleanup;
-    }
-}
-
-                request = get_request(rsrc);
-if (use_ssl)
-    mbedtls_ssl_write(&ssl, (const unsigned char *)request, strlen(request));
-else
-    write(sock, request, strlen(request));
-        }
-
-        
-        out = open_outfile(rsrc);
-        if( !out ) {
-                report(ERR, "opening %s: %s", rsrc->outfile, strerror(errno));
-                return 0;
-        }
-
-        /* check to see if it returned a HTTP 1.x response */
-        memset(buf, '\0', 5);
-
-if (use_ssl)
-    bytes_read = mbedtls_ssl_read(&ssl, (unsigned char *)buf, 8);
-else
-    bytes_read = read(sock, buf, 8);
-
-
-        if( bytes_read == 0 ) {
-                close(sock);
-                return 0;
-        }
-
-        if( ! (buf[0] == 'H' && buf[1] == 'T' 
-               && buf[2] == 'T' && buf[3] == 'P') ) {
-                if ((rsrc->options & OPT_RESUME) && 
-                    rsrc->outfile_offset) {
-                        report(WARN,
-                               "server does not support resume, "
-                               "try again"
-                               " with -n (no resume)");
-                        retval = 0;
-                        goto cleanup;
-                }
-                write(fileno(out), buf, bytes_read);
-        } else {
-                /* skip the header */
-                buf[bytes_read] = '\0';
-                raw_header = get_raw_header(sock);
-                raw_header = strconcat(buf, raw_header, NULL);
-                header = make_http_header(raw_header);
-
-                if (rsrc->options & OPT_VERBOSE) {
-                        fwrite(raw_header, 1, strlen(raw_header), stderr);
-                }
-
-
-                /* check for redirects */
-                new_location = get_header_value("location", header);
-
-                if (raw_header[9] == '3' && new_location ) {
-                        redir_u = url_new();
-                        
-                        /* make sure we still send user/password along */
-                        redir_u->username = safe_strdup(u->username);
-                        redir_u->password = safe_strdup(u->password);
-
-                        url_init(redir_u, new_location);
-                        rsrc->url = redir_u;
-                        redirect_count++;
-                        retval = transfer(rsrc);
-                        goto cleanup;
-                }
-
-                if (raw_header[9] == '4' || raw_header[9] == '5') {
-                        for(i = 0; raw_header[i] && raw_header[i] != '\n'; i++);
-                        raw_header[i] = '\0';
-                        report(ERR, "HTTP error from server: %s", raw_header);
-                        retval = 0;
-                        goto cleanup;
-                }
-                        
-                len_string = get_header_value("content-length", header);
-
-                if (len_string)
-                        rsrc->outfile_size = (off_t )atoi(len_string);
-
-                if (get_header_value("content-range", header))
-                        rsrc->outfile_size += rsrc->outfile_offset;
-
-                if( (!rsrc->outfile_size) && 
-                    (rsrc->options & OPT_RESUME) && 
-                    !(rsrc->options & OPT_NORESUME)
-                    && rsrc->outfile_offset ) {
-                        report(WARN,
-                             "unable to determine remote file size, try again"
-                             " with -n (no resume)");
-                        retval = 0;
-                        goto cleanup;
-                }
-        }
-
-        if( ! dump_data(rsrc, sock, out) )
-                retval = 0;
+    if (!rsrc->outfile) {
+        if (u->file)
+            rsrc->outfile = strdup(u->file);
         else
-                retval = 1;
+            rsrc->outfile = strdup("index.html");
+    }
 
-if (use_ssl) {
-    mbedtls_ssl_close_notify(&ssl);
-    mbedtls_ssl_free(&ssl);
-    mbedtls_ssl_config_free(&conf);
-    mbedtls_ctr_drbg_free(&ctr_drbg);
-    mbedtls_entropy_free(&entropy);
+    if (!u->path)
+        u->path = strdup("/");
+
+    if (!u->file)
+        u->file = strdup("");  /* For URLs like / */
+
+    if (strncmp(u->full_url, "https://", 8) == 0) {
+        use_ssl = 1;
+        if (!u->port)
+            u->port = 443;
+    } else {
+        if (!u->port)
+            u->port = 80;
+    }
+
+    rsrc->options |= default_opts;
+    if (rsrc->proxy) {
+        proxy_url = url_new();
+        url_init(proxy_url, rsrc->proxy);
+
+        if (!proxy_url->port)
+            proxy_url->port = 80;
+
+        if (!proxy_url->host) {
+            report(ERR, "Bad proxy `%s'", rsrc->proxy);
+            retval = 0;
+            goto cleanup;
+        }
+
+        if (proxy_url->username)
+            rsrc->proxy_username = strdup(proxy_url->username);
+
+        if (proxy_url->password)
+            rsrc->proxy_password = strdup(proxy_url->password);
+
+        if (proxy_url->username && !proxy_url->password) {
+            char *prompt = strconcat("Password for proxy ",
+                                     proxy_url->username, "@",
+                                     proxy_url->host, ": ", NULL);
+            proxy_url->password = strdup(getpass(prompt));
+            free(prompt);
+        }
+
+        /* connect via proxy */
+        if (!connect_to_host(proxy_url->host, proxy_url->port,
+                             use_ssl, &sock, &ssl, &conf, &ctr_drbg, &entropy)) {
+            retval = 0;
+            goto cleanup;
+        }
+
+        /* For proxy, send the full URL in GET */
+        u->path = strdup("");
+        u->file = strdup(u->full_url);
+    } else {
+        /* connect direct */
+        if (!connect_to_host(u->host, u->port,
+                             use_ssl, &sock, &ssl, &conf, &ctr_drbg, &entropy)) {
+            retval = 0;
+            goto cleanup;
+        }
+    }
+    request = get_request(rsrc);
+
+    if (use_ssl)
+        mbedtls_ssl_write(&ssl, (const unsigned char *)request, strlen(request));
+    else
+        write(sock, request, strlen(request));
+    out = open_outfile(rsrc);
+    if (!out) {
+        report(ERR, "Opening %s: %s", rsrc->outfile, strerror(errno));
+        retval = 0;
+        goto cleanup;
+    }
+    memset(buf, '\0', 8);
+
+    if (use_ssl)
+        bytes_read = mbedtls_ssl_read(&ssl, (unsigned char *)buf, 8);
+    else
+        bytes_read = read(sock, buf, 8);
+
+    if (bytes_read == 0) {
+        retval = 0;
+        goto cleanup;
+    }
+
+    if (!(buf[0]=='H' && buf[1]=='T' && buf[2]=='T' && buf[3]=='P')) {
+        if ((rsrc->options & OPT_RESUME) && rsrc->outfile_offset) {
+            report(WARN, "Server does not support resume, try again with -n (no resume)");
+            retval = 0;
+            goto cleanup;
+        }
+        write(fileno(out), buf, bytes_read);
+    } else {
+        /* Read and parse headers */
+        buf[bytes_read] = '\0';
+        raw_header = get_raw_header(sock);
+        raw_header = strconcat(buf, raw_header, NULL);
+        header = make_http_header(raw_header);
+
+        if (rsrc->options & OPT_VERBOSE)
+            fwrite(raw_header, 1, strlen(raw_header), stderr);
+
+        /* Handle redirects */
+        new_location = get_header_value("location", header);
+        if (raw_header[9] == '3' && new_location) {
+            redir_u = url_new();
+            redir_u->username = safe_strdup(u->username);
+            redir_u->password = safe_strdup(u->password);
+            url_init(redir_u, new_location);
+            rsrc->url = redir_u;
+            redirect_count++;
+            retval = transfer(rsrc);
+            goto cleanup;
+        }
+
+        /* Handle 4xx/5xx errors */
+        if (raw_header[9] == '4' || raw_header[9] == '5') {
+            for (i=0; raw_header[i] && raw_header[i]!='\n'; i++);
+            raw_header[i] = '\0';
+            report(ERR, "HTTP error from server: %s", raw_header);
+            retval = 0;
+            goto cleanup;
+        }
+
+        /* Extract content length */
+        len_string = get_header_value("content-length", header);
+        if (len_string)
+            rsrc->outfile_size = (off_t)atoi(len_string);
+
+        if (get_header_value("content-range", header))
+            rsrc->outfile_size += rsrc->outfile_offset;
+
+        if ((!rsrc->outfile_size) &&
+            (rsrc->options & OPT_RESUME) &&
+            !(rsrc->options & OPT_NORESUME) &&
+            rsrc->outfile_offset) {
+            report(WARN, "Unable to determine remote file size, try again with -n (no resume)");
+            retval = 0;
+            goto cleanup;
+        }
+    }
+    if (!dump_data(rsrc, sock, out))
+        retval = 0;
+    else
+        retval = 1;
+cleanup:
+    free_http_header(header);
+    cleanup_ssl(use_ssl, &ssl, &conf, &ctr_drbg, &entropy);
+
+    if (sock)
+        close(sock);
+    if (out)
+        fclose(out);
+
+    return retval;
 }
 
-                        
- cleanup:
-        free_http_header(header);
-        close(sock); fclose(out);
-        return retval;
-
-}
