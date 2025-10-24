@@ -27,8 +27,8 @@ extern int default_opts;
 int redirect_count = 0;
 #define REDIRECT_MAX 10
 
-#define USER_AGENT "snarf/" VERSION " (http://www.xach.com/snarf)"
-#define MOZILLA_USER_AGENT "Mozilla/4.0 (X11; Unix; Hi-mom)"
+#define USER_AGENT "https-snarf/" VERSION " (http://www.xach.com/snarf)"
+#define MOZILLA_USER_AGENT "Mozilla/4.0 (X11; Unix;)"
 #define MSIE_USER_AGENT "Mozilla/4.0 (Compatible; MSIE 4.0)"
 
 typedef struct _HttpHeader 	HttpHeader;

@@ -23,7 +23,7 @@
 #include "gopher.h"
 #include "util.h"
 
-#define LATEST_URL "http://www.xach.com/snarf/snarf-latest.tar.gz"
+#define LATEST_URL "https://codeberg.org/IRIXNet-Development/https-snarf"
 
 #ifdef PROGRESS_DEFAULT_OFF
 #define PROGRESS_SETTING "off"

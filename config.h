@@ -10,8 +10,8 @@
 /* Define if you have the ANSI C header files.  */
 #define STDC_HEADERS 1
 
-#define PACKAGE "snarf"
-#define VERSION "7.0"
+#define PACKAGE "https-snarf"
+#define VERSION "7.1"
 #define PROTOTYPES 1
 /* #undef socklen_t */
 /* #undef ssize_t */
