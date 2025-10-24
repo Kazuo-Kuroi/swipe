@@ -102,51 +102,53 @@ string_lowercase(char *string)
         return start;
 }
 
-
-
-int
-dump_data(UrlResource *rsrc, int sock, FILE *out)
+int dump_data(UrlResource *rsrc, int sock, FILE *out,
+              int use_ssl,
+              mbedtls_ssl_context *ssl)
 {
-        int out_fd 		= fileno(out);
-        Progress *p		= NULL;
-        int bytes_read		= 0;
-        ssize_t written		= 0;
-        char buf[BUFSIZE];
+    char buf[BUFSIZE];
+    ssize_t bytes_read;
+    ssize_t written;
+    int out_fd = fileno(out);
+    Progress *p;
 
-        /* if we already have all of it */
-        if( !(rsrc->options & OPT_NORESUME) ) {
-                if( rsrc->outfile_size && 
-                    (rsrc->outfile_offset >= rsrc->outfile_size) ) {
-                        report(WARN, "you already have all of `%s', skipping", 
-                             rsrc->outfile);
-                        close(sock);
-                        return 0;
-                }
+    if (!out) return 0;
+
+    /* Progress initialization */
+    p = progress_new();
+    progress_init(p, rsrc, rsrc->outfile_size);
+    if (!(rsrc->options & OPT_NORESUME)) {
+        progress_update(p, rsrc->outfile_offset);
+        p->offset = rsrc->outfile_offset;
+    }
+
+    while (1) {
+        if (use_ssl) {
+            bytes_read = mbedtls_ssl_read(ssl, (unsigned char *)buf, BUFSIZE);
+            if (bytes_read == MBEDTLS_ERR_SSL_WANT_READ ||
+                bytes_read == MBEDTLS_ERR_SSL_WANT_WRITE)
+                continue; /* non-blocking wait */
+            if (bytes_read <= 0) break;
+        } else {
+            bytes_read = read(sock, buf, BUFSIZE);
+            if (bytes_read <= 0) break;
         }
 
-        p = progress_new();
-        progress_init(p, rsrc, rsrc->outfile_size);
-        if (!(rsrc->options & OPT_NORESUME)) {
-                progress_update(p, rsrc->outfile_offset);
-                p->offset = rsrc->outfile_offset;
+        written = write(out_fd, buf, bytes_read);
+        if (written != bytes_read) {
+            perror("write");
+            if (out != stdout) fclose(out);
+            progress_destroy(p);
+            return 0;
         }
 
+        progress_update(p, bytes_read);
+    }
 
-        while( (bytes_read = read(sock, buf, BUFSIZE)) ) {
-                progress_update(p, bytes_read);
-                written = write(out_fd, buf, bytes_read);
-                if( written == -1 ) {
-                        perror("write");
-                        close(sock);
-                        return 0;
-                }
-        }
-
-        close(sock);
-        progress_destroy(p);
-        return 1;
+    progress_destroy(p);
+    if (out != stdout) fclose(out);
+    return 1;
 }
-
 
 off_t
 get_file_size(const char *file)

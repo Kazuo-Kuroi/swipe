@@ -1,3 +1,5 @@
+
+#include <mbedtls/ssl.h>
 #include <sys/types.h>
 #include <stdio.h>
 #include "url.h"
@@ -9,12 +11,13 @@
 enum report_levels { DEBUG, WARN, ERR };
 
 char *string_lowercase(char *);
-char *get_proxy(const char *);
-int dump_data(UrlResource *, int, FILE *);
+int
+dump_data(UrlResource *rsrc, int sock, FILE *out,
+          int use_ssl,
+          mbedtls_ssl_context *ssl);
 char *strconcat(const char *, ...);
 char *base64(char *, int);
 void report(enum report_levels, char *, ...);
-int tcp_connect(char *, int);
 off_t get_file_size(const char *);
 void repchar(FILE *fp, char ch, int count);
 int transfer(UrlResource *rsrc);

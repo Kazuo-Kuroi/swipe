@@ -160,7 +160,7 @@ get_header_value(char *key, HttpHeader *header)
         return NULL;
 }
 
-static char *get_raw_header(int fd)
+static char *get_raw_header(int fd, int use_ssl, mbedtls_ssl_context *ssl)
 {
     size_t bufsize = 1024;
     size_t len = 0;
@@ -171,9 +171,15 @@ static char *get_raw_header(int fd)
     header = (char *) malloc(bufsize);
     if (!header) return NULL;
 
-    /* Read chunks from socket until end of headers */
-    while ((n = read(fd, chunk, sizeof(chunk))) > 0) {
-        /* Grow buffer if needed */
+    while (1) {
+        if (use_ssl)
+            n = mbedtls_ssl_read(ssl, (unsigned char *)chunk, sizeof(chunk));
+        else
+            n = read(fd, chunk, sizeof(chunk));
+
+        if (n <= 0)
+            break;
+
         if (len + n + 1 > bufsize) {
             bufsize *= 2;
             header = (char *) realloc(header, bufsize);
@@ -184,17 +190,15 @@ static char *get_raw_header(int fd)
         len += n;
         header[len] = '\0';
 
-        /* Look for end-of-headers marker: \r\n\r\n or \n\n */
-        if (len >= 4 &&
-            ((memcmp(header + len - 4, "\r\n\r\n", 4) == 0) ||
-             (len >= 2 && memcmp(header + len - 2, "\n\n", 2) == 0))) {
+        /* end-of-headers */
+        if (len >= 4 && memcmp(header + len - 4, "\r\n\r\n", 4) == 0)
             break;
-        }
+        if (len >= 2 && memcmp(header + len - 2, "\n\n", 2) == 0)
+            break;
     }
 
     return header;
 }
-
 static char *get_request(UrlResource *rsrc)
 {
     Url *u;
@@ -320,6 +324,13 @@ static int connect_to_host(const char *host, int port, int use_ssl,
     /* Bind SSL context to TCP socket */
     mbedtls_ssl_set_bio(ssl, sock_fd, mbedtls_net_send, mbedtls_net_recv, NULL);
 
+    {
+        mbedtls_net_context server_fd;
+        mbedtls_net_init(&server_fd);
+        server_fd.fd = *sock_fd;
+        mbedtls_ssl_set_bio(ssl, &server_fd, mbedtls_net_send, mbedtls_net_recv, NULL);
+    }
+
     /* Perform SSL handshake */
     if ((ret = mbedtls_ssl_handshake(ssl)) != 0) {
         char errbuf[128];
@@ -361,7 +372,7 @@ int http_transfer(UrlResource *rsrc)
     char *new_location = NULL;
     char buf[BUFSIZE];
     int sock = 0;
-    ssize_t bytes_read = 0;
+    ssize_t bytes_read;
     int retval = 0;
     int use_ssl = 0;
     int i;
@@ -382,38 +393,29 @@ int http_transfer(UrlResource *rsrc)
         return 0;
     }
 
-    if (!rsrc->proxy)
-        rsrc->proxy = get_proxy("HTTP_PROXY");
+    if (!rsrc->proxy) rsrc->proxy = get_proxy("HTTP_PROXY");
 
     if (!rsrc->outfile) {
-        if (u->file)
-            rsrc->outfile = strdup(u->file);
-        else
-            rsrc->outfile = strdup("index.html");
+        rsrc->outfile = strdup(u->file ? u->file : "index.html");
     }
 
-    if (!u->path)
-        u->path = strdup("/");
-
-    if (!u->file)
-        u->file = strdup("");  /* For URLs like / */
+    if (!u->path) u->path = strdup("/");
+    if (!u->file) u->file = strdup("");
 
     if (strncmp(u->full_url, "https://", 8) == 0) {
         use_ssl = 1;
-        if (!u->port)
-            u->port = 443;
+        if (!u->port) u->port = 443;
     } else {
-        if (!u->port)
-            u->port = 80;
+        if (!u->port) u->port = 80;
     }
 
     rsrc->options |= default_opts;
+
+    /* Proxy setup */
     if (rsrc->proxy) {
         proxy_url = url_new();
         url_init(proxy_url, rsrc->proxy);
-
-        if (!proxy_url->port)
-            proxy_url->port = 80;
+        if (!proxy_url->port) proxy_url->port = 80;
 
         if (!proxy_url->host) {
             report(ERR, "Bad proxy `%s'", rsrc->proxy);
@@ -421,131 +423,148 @@ int http_transfer(UrlResource *rsrc)
             goto cleanup;
         }
 
-        if (proxy_url->username)
-            rsrc->proxy_username = strdup(proxy_url->username);
-
-        if (proxy_url->password)
-            rsrc->proxy_password = strdup(proxy_url->password);
+        if (proxy_url->username) rsrc->proxy_username = strdup(proxy_url->username);
+        if (proxy_url->password) rsrc->proxy_password = strdup(proxy_url->password);
 
         if (proxy_url->username && !proxy_url->password) {
-            char *prompt = strconcat("Password for proxy ",
-                                     proxy_url->username, "@",
+            char *prompt = strconcat("Password for proxy ", proxy_url->username, "@",
                                      proxy_url->host, ": ", NULL);
             proxy_url->password = strdup(getpass(prompt));
             free(prompt);
         }
 
-        /* connect via proxy */
         if (!connect_to_host(proxy_url->host, proxy_url->port,
                              use_ssl, &sock, &ssl, &conf, &ctr_drbg, &entropy)) {
             retval = 0;
             goto cleanup;
         }
 
-        /* For proxy, send the full URL in GET */
+        /* full URL for proxy GET */
         u->path = strdup("");
         u->file = strdup(u->full_url);
     } else {
-        /* connect direct */
         if (!connect_to_host(u->host, u->port,
                              use_ssl, &sock, &ssl, &conf, &ctr_drbg, &entropy)) {
             retval = 0;
             goto cleanup;
         }
     }
+
     request = get_request(rsrc);
 
+    /* Send request */
     if (use_ssl)
-        mbedtls_ssl_write(&ssl, (const unsigned char *)request, strlen(request));
+        mbedtls_ssl_write(&ssl, (unsigned char *)request, strlen(request));
     else
         write(sock, request, strlen(request));
+
+    /* Open output file */
     out = open_outfile(rsrc);
     if (!out) {
         report(ERR, "Opening %s: %s", rsrc->outfile, strerror(errno));
         retval = 0;
         goto cleanup;
     }
-    memset(buf, '\0', 8);
 
-    if (use_ssl)
-        bytes_read = mbedtls_ssl_read(&ssl, (unsigned char *)buf, 8);
-    else
-        bytes_read = read(sock, buf, 8);
+    /* Read everything in a single loop: headers + body */
+    size_t header_capacity = 1024;
+    size_t header_len = 0;
+    raw_header = malloc(header_capacity);
+    if (!raw_header) goto cleanup;
 
-    if (bytes_read == 0) {
-        retval = 0;
-        goto cleanup;
+    int headers_parsed = 0;
+
+    while (1) {
+        if (use_ssl)
+            bytes_read = mbedtls_ssl_read(&ssl, (unsigned char *)buf, sizeof(buf));
+        else
+            bytes_read = read(sock, buf, sizeof(buf));
+
+        if (bytes_read <= 0) break;
+
+        if (!headers_parsed) {
+            /* Grow header buffer if needed */
+            if (header_len + bytes_read + 1 > header_capacity) {
+                header_capacity *= 2;
+                raw_header = realloc(raw_header, header_capacity);
+                if (!raw_header) goto cleanup;
+            }
+
+            memcpy(raw_header + header_len, buf, bytes_read);
+            header_len += bytes_read;
+            raw_header[header_len] = '\0';
+
+            /* Detect end-of-headers */
+            char *end_hdr = strstr(raw_header, "\r\n\r\n");
+            if (!end_hdr) end_hdr = strstr(raw_header, "\n\n");
+
+            if (end_hdr) {
+                headers_parsed = 1;
+
+                size_t hdr_end_idx = (end_hdr - raw_header) + ((end_hdr[1] == '\n') ? 2 : 4);
+                size_t body_bytes = header_len - hdr_end_idx;
+
+                header = make_http_header(raw_header);
+
+                if (rsrc->options & OPT_VERBOSE)
+                    fwrite(raw_header, 1, hdr_end_idx, stderr);
+
+                /* Handle redirects */
+                new_location = get_header_value("location", header);
+                if (raw_header[9] == '3' && new_location) {
+                    redir_u = url_new();
+                    redir_u->username = safe_strdup(u->username);
+                    redir_u->password = safe_strdup(u->password);
+                    url_init(redir_u, new_location);
+                    rsrc->url = redir_u;
+                    redirect_count++;
+                    retval = transfer(rsrc);
+                    goto cleanup;
+                }
+
+                /* Handle 4xx/5xx errors */
+                if (raw_header[9] == '4' || raw_header[9] == '5') {
+                    raw_header[hdr_end_idx] = '\0';
+                    report(ERR, "HTTP error from server: %s", raw_header);
+                    retval = 0;
+                    goto cleanup;
+                }
+
+                /* Content length / range */
+                len_string = get_header_value("content-length", header);
+                if (len_string) rsrc->outfile_size = (off_t)atoi(len_string);
+                if (get_header_value("content-range", header))
+                    rsrc->outfile_size += rsrc->outfile_offset;
+
+                /* Write body bytes already read */
+                if (body_bytes) {
+                    if (write(fileno(out), raw_header + hdr_end_idx, body_bytes) != body_bytes) {
+                        perror("write");
+                        retval = 0;
+                        goto cleanup;
+                    }
+                }
+            }
+
+        } else {
+            /* Write body */
+            if (write(fileno(out), buf, bytes_read) != bytes_read) {
+                perror("write");
+                retval = 0;
+                goto cleanup;
+            }
+        }
     }
 
-    if (!(buf[0]=='H' && buf[1]=='T' && buf[2]=='T' && buf[3]=='P')) {
-        if ((rsrc->options & OPT_RESUME) && rsrc->outfile_offset) {
-            report(WARN, "Server does not support resume, try again with -n (no resume)");
-            retval = 0;
-            goto cleanup;
-        }
-        write(fileno(out), buf, bytes_read);
-    } else {
-        /* Read and parse headers */
-        buf[bytes_read] = '\0';
-        raw_header = get_raw_header(sock);
-        raw_header = strconcat(buf, raw_header, NULL);
-        header = make_http_header(raw_header);
+    retval = 1;
 
-        if (rsrc->options & OPT_VERBOSE)
-            fwrite(raw_header, 1, strlen(raw_header), stderr);
-
-        /* Handle redirects */
-        new_location = get_header_value("location", header);
-        if (raw_header[9] == '3' && new_location) {
-            redir_u = url_new();
-            redir_u->username = safe_strdup(u->username);
-            redir_u->password = safe_strdup(u->password);
-            url_init(redir_u, new_location);
-            rsrc->url = redir_u;
-            redirect_count++;
-            retval = transfer(rsrc);
-            goto cleanup;
-        }
-
-        /* Handle 4xx/5xx errors */
-        if (raw_header[9] == '4' || raw_header[9] == '5') {
-            for (i=0; raw_header[i] && raw_header[i]!='\n'; i++);
-            raw_header[i] = '\0';
-            report(ERR, "HTTP error from server: %s", raw_header);
-            retval = 0;
-            goto cleanup;
-        }
-
-        /* Extract content length */
-        len_string = get_header_value("content-length", header);
-        if (len_string)
-            rsrc->outfile_size = (off_t)atoi(len_string);
-
-        if (get_header_value("content-range", header))
-            rsrc->outfile_size += rsrc->outfile_offset;
-
-        if ((!rsrc->outfile_size) &&
-            (rsrc->options & OPT_RESUME) &&
-            !(rsrc->options & OPT_NORESUME) &&
-            rsrc->outfile_offset) {
-            report(WARN, "Unable to determine remote file size, try again with -n (no resume)");
-            retval = 0;
-            goto cleanup;
-        }
-    }
-    if (!dump_data(rsrc, sock, out))
-        retval = 0;
-    else
-        retval = 1;
 cleanup:
     free_http_header(header);
+    free(raw_header);
     cleanup_ssl(use_ssl, &ssl, &conf, &ctr_drbg, &entropy);
 
-    if (sock)
-        close(sock);
-    if (out)
-        fclose(out);
+    if (sock) close(sock);
+    if (out && out != stdout) fclose(out);
 
     return retval;
 }
-

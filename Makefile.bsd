@@ -4,7 +4,7 @@
 
 CC      = cc
 # DO NOT USE -O2 or -O3
-CFLAGS  = -O1 -I. 
+CFLAGS  = -g -I. 
 PREFIX  = /usr/local
 
 MBEDTLS_CFLAGS ?= -I/usr/pkg/include

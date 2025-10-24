@@ -421,7 +421,7 @@ ftp_transfer(UrlResource *rsrc)
                 return 0;
         }
                 
-        retval = dump_data(rsrc, data_sock, out);
+        retval = dump_data(rsrc, data_sock, out, 0, NULL);
 
         line = get_line(rsrc, sock); /* 226 Transfer complete */
         free(line);
