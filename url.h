@@ -53,10 +53,10 @@ extern char *url_error;
 
 Url *url_new(void);
 void url_destroy(Url *);
-Url *url_init(Url *, char *);
+Url *url_init(Url *, const char *string);
 UrlResource *url_resource_new(void);
 void url_resource_destroy(UrlResource *);
-int is_probably_an_url(char *);
+int is_probably_an_url(const char *string);
 
 #endif /* PROTOTYPES */
 
