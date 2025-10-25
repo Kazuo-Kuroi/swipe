@@ -1,0 +1,24 @@
+.POSIX:
+
+.SUFFIXES: .c .o
+
+CC      = c99
+# DO NOT USE -O2 or -O3
+CFLAGS  = -g -I. -DUSE_SSL
+PREFIX  = /usr/local
+
+MBEDTLS_CFLAGS ?= -I/usr/nekoware/include
+MBEDTLS_LDFLAGS ?= /usr/nekoware/lib32/libmbedtls.a /usr/nekoware/lib32/libmbedx509.a /usr/nekoware/lib32/libmbedcrypto.a /usr/nekoware/lib32/libxg.a
+
+OBJS = ftp.o http.o gemini.o llist.o options.o net_func.o snarf.o url.o progress.o util.o gopher.o
+
+all: snarf
+
+snarf: $(OBJS)
+        $(CC) $(CFLAGS) -o $@ $(OBJS) $(MBEDTLS_LDFLAGS)
+
+.c.o:
+        $(CC) $(CFLAGS) $(MBEDTLS_CFLAGS) -c $<
+
+clean:
+        rm -f *.o snarf

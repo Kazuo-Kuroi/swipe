@@ -60,12 +60,12 @@ static const char *detect_service(const char *url, Url *u)
         u->service_type = SERVICE_FTP;
         return url + 6;
     }
-
+    
     if (strncasecmp(url, "gemini://", 9) == 0) {
         u->service_type = SERVICE_GEMINI;
         return url + 9;
     }
-
+    
     if (strncasecmp(url, "gopher://", 9) == 0) {
         u->service_type = SERVICE_GOPHER;
         return url + 9;

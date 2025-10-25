@@ -1,13 +1,13 @@
 # snarf-neo
 
-**snarf-neo** is a simple multi-protocol downloader — now with **HTTPS** support.  
+**snarf-neo** is a simple multi-protocol downloader  now with **HTTPS** support.  
 Originally written by **Zach Beane** of [xach.com](http://xach.com), *snarf* supported FTP, Gopher, and HTTP downloads with a focus on simplicity and portability.
 
 This **neo** branch continues that legacy with a modernized core and TLS support via **mbedTLS**.
 
 ---
 
-## ✨ Project Goals
+## Project Goals
 
 - Full code cleanup and modernization  
 - Retained compatibility with ANSI C (C89) compilers  
@@ -17,23 +17,23 @@ This **neo** branch continues that legacy with a modernized core and TLS support
 
 ---
 
-## 🔧 Current Features
+## Current Features
 
-- HTTP, HTTPS, FTP, and Gopher support  
+- HTTP, HTTPS, FTP, Gemini and Gopher support  
 - Built-in TLS via mbedTLS  
 - Clean Makefile build system (no autoconf)  
 - Modular protocol separation for easier maintenance  
 
 ---
 
-## 👤 Maintainer
+## Maintainer
 
 **Kazuo Kuroi**  
-📧 [kazuo@irixnet.org](mailto:kazuo@irixnet.org)
+[kazuo@irixnet.org](mailto:kazuo@irixnet.org)
 
 ---
 
-## 📜 License
+## License
 
 This program is licensed under the **GNU General Public License v2**.  
 See the included `COPYING` file for full terms.
