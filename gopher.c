@@ -11,6 +11,7 @@
 #include "options.h"
 #include "util.h"
 #include "http.h"
+#include "progress.h"
 
 static int
 gopher_setup(UrlResource *rsrc)

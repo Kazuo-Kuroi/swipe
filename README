@@ -13,7 +13,7 @@ This **neo** branch continues that legacy with a modernized core and TLS support
 - Retained compatibility with ANSI C (C89) compilers  
 - Optimized and minimized for efficiency  
 - Simple, dependency-light alternative to cURL  
-- Educationally structured source — no file over 400 LOC  
+- Educationally structured source no file over 400 LOC  
 
 ---
 
@@ -22,7 +22,7 @@ This **neo** branch continues that legacy with a modernized core and TLS support
 - HTTP, HTTPS, FTP, Gemini and Gopher support  
 - Built-in TLS via mbedTLS  
 - Clean Makefile build system (no autoconf)  
-- Modular protocol separation for easier maintenance  
+- Modular protocol separation for easier maintenance
 
 ---
 
@@ -37,6 +37,9 @@ You must have:
 
 mbedtls 2.x
 a decent make, e.g. gnu make or smake
+
+Edit config.h -- this simply is an artefact of old snarf. 
+Some cruft is to be expected. 
 
 Building is as simple as typing make to get usage. 
 
