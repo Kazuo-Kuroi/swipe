@@ -36,7 +36,30 @@
 #include "options.h"
 
 
-//char output_buf[BUFSIZ];
+/*char output_buf[BUFSIZ];*/
+
+#if defined(__sgi) /* add other OSes lacking here */
+char *
+strndup(const char *str, size_t maxlen)
+{
+        char *copy;
+        size_t len;
+
+        len = strnlen(str, maxlen);
+        copy = malloc(len + 1);
+        if (copy != NULL) {
+                (void)memcpy(copy, str, len);
+                copy[len] = '\0';
+        }
+
+        return copy;
+}
+
+// Needed because the original had strndup using DEF_WEAK, and mipspro likes #pragma better
+
+#pragma weak strndup
+
+#endif
 
 
 #ifndef HAVE_STRERROR

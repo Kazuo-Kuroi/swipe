@@ -19,10 +19,9 @@ off_t get_file_size(const char *);
 void repchar(FILE *fp, char ch, int count);
 int transfer(UrlResource *rsrc);
 
-#ifndef HAVE_STRDUP
-char *strdup(const char *s);
+#if defined(__sgi)
+char * strndup(const char *str, size_t maxlen);
 #endif
-
 extern int debug_enabled;
 
 #define open_outfile(x)  (((x)->outfile[0] == '-') ? stdout : real_open_outfile(x))

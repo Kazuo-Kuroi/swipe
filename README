@@ -26,6 +26,22 @@ This **neo** branch continues that legacy with a modernized core and TLS support
 
 ---
 
+--
+
+## Build Instructions
+
+snarf-neo is designed currently for NetBSD and IRIX, support 
+for other platforms is welcomed!
+
+You must have:
+
+mbedtls 2.x
+a decent make, e.g. gnu make or smake
+
+Building is as simple as typing make to get usage. 
+
+Installation is not yet fully supported. Please install manually
+
 ## Maintainer
 
 **Kazuo Kuroi**  
