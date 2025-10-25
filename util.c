@@ -18,11 +18,6 @@
 #include <sys/stat.h>
 #include <netinet/in.h>
 
-#ifdef USE_SOCKS5
-#define SOCKS
-#include <socks.h>
-#endif
-
 #if (defined(HAVE_SYS_IOCTL_H) && defined(GUESS_WINSIZE))
 /* Needed for SunOS */
 #ifndef BSD_COMP

@@ -9,17 +9,11 @@
 /* Define if you have the ANSI C header files.  */
 #define STDC_HEADERS 1
 
-#define PACKAGE "https-snarf"
-#define VERSION "7.1"
+#define PACKAGE "snarf-neo"
+#define VERSION "7.2"
 
 /* Use ioctl() to determine window width */
 /* #undef GUESS_WINSIZE */
-
-/* Don't print progress bars by default */
-/* #undef PROGRESS_DEFAULT_OFF */
-
-/* Define whether to build in SOCKS 5 support */
-/* #undef USE_SOCKS5 */
 
 /* Define if you have the gettimeofday function.  */
 #define HAVE_GETTIMEOFDAY 1
