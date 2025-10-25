@@ -15,12 +15,7 @@
 
 /* Funcs */
 
-#ifdef PROTOTYPES
-
 unsigned char set_options(unsigned char, char *);
-
-#endif /* PROTOTYPES */
-
 
 extern int default_opts;
 

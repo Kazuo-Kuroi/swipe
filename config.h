@@ -1,5 +1,4 @@
 /* config.h.  Generated automatically by configure.  */
-/* config.h.in.  Generated automatically from configure.in by autoheader.  */
 
 /* Define to empty if the keyword does not work.  */
 /* #undef const */
@@ -12,9 +11,6 @@
 
 #define PACKAGE "https-snarf"
 #define VERSION "7.1"
-#define PROTOTYPES 1
-/* #undef socklen_t */
-/* #undef ssize_t */
 
 /* Use ioctl() to determine window width */
 /* #undef GUESS_WINSIZE */
@@ -45,7 +41,4 @@
 
 /* Define if you have the <sys/ioctl.h> header file.  */
 #define HAVE_SYS_IOCTL_H 1
-
-/* Define if compiler has function prototypes */
-#define PROTOTYPES 1
 

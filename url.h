@@ -1,4 +1,3 @@
-/* -*- mode: C; c-basic-offset: 8; indent-tabs-mode: nil; tab-width: 8 -*- */
 
 #ifndef URL_H
 #define URL_H
@@ -49,7 +48,6 @@ extern char *url_error;
 
 /* Funcs */
 
-#ifdef PROTOTYPES
 
 Url *url_new(void);
 void url_destroy(Url *);
@@ -57,8 +55,6 @@ Url *url_init(Url *, const char *string);
 UrlResource *url_resource_new(void);
 void url_resource_destroy(UrlResource *);
 int is_probably_an_url(const char *string);
-
-#endif /* PROTOTYPES */
 
 #endif /* URL_H */
 

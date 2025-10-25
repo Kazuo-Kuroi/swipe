@@ -11,7 +11,6 @@
 
 #undef PACKAGE
 #undef VERSION
-#undef PROTOTYPES
 #undef socklen_t
 #undef ssize_t
 
@@ -44,13 +43,4 @@
 
 /* Define if you have the <sys/ioctl.h> header file.  */
 #undef HAVE_SYS_IOCTL_H
-
-/* Name of package */
-#undef PACKAGE
-
-/* Version number of package */
-#undef VERSION
-
-/* Define if compiler has function prototypes */
-#undef PROTOTYPES
 

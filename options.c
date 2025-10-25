@@ -24,9 +24,6 @@ set_options(unsigned char opts, char *optstring)
                 case 'R':
                         default_opts |= OPT_RESUME;
                         break;
-
-                        /* lame, I know, but needed because resume is
-                           auto-set, and disabling is not. */
                 case 'n':
                         opts |= OPT_NORESUME;
                         break;
@@ -45,13 +42,6 @@ set_options(unsigned char opts, char *optstring)
                         break;
                 case 'Z':
                         default_opts |= OPT_BE_MOZILLA;
-                        break;
-
-                case 'm':
-                        opts |= OPT_BE_MSIE;
-                        break;
-                case 'M':
-                        default_opts |= OPT_BE_MSIE;
                         break;
 
                 case 'a':

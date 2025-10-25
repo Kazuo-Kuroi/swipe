@@ -48,7 +48,6 @@ usage(int verbose)
                "    -p     Force printing of progress bars (overrides -q)\n"
                "    -r     Resume downloading a partially transferred file\n"
                "    -n     Ignore '-r' and transfer file in its entirety\n"
-               "    -m     Spoof MSIE user-agent string\n"
                "    -z     Spoof Navigator user-agent string\n"
                "\n"
                "Lowercase option letters only affect the URLs that "
