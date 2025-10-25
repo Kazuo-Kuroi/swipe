@@ -1,8 +1,4 @@
-/* -*- mode: C; c-basic-offset: 8; indent-tabs-mode: nil; tab-width: 8 -*- */
-/* This program and all accompanying files are copyright 1998 Zachary
- * Beane <xach@xach.com>. They come with NO WARRANTY; see the file COPYING
- * for details.
- * 
+/*
  * This program is licensed to you under the terms of the GNU General
  * Public License. You should have recieved a copy of it with this
  * program; if you did not, you can view the terms at http://www.gnu.org/.
