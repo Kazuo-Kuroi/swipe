@@ -12,36 +12,7 @@
 #include "util.h"
 #include "http.h"
 #include "progress.h"
-
-static int
-gopher_setup(UrlResource *rsrc)
-{
-    Url *u = rsrc->url;
-
-    rsrc->proxy = get_proxy("GOPHER_PROXY");
-    if (rsrc->proxy)
-        return 0;  /* will be handled by http_transfer() */
-
-    if (!u->path) {
-        u->path = strdup("");
-    } else if (strlen(u->path) > 1) {
-        char *tmp = strdup(u->path + 2);  /* skip leading slashes */
-        free(u->path);
-        u->path = tmp;
-    }
-
-    if (!u->file)
-        u->file = strdup("");
-
-    if (!u->port)
-        u->port = 70;
-
-    if (!rsrc->outfile)
-        rsrc->outfile = strdup("gopherindex.txt");
-
-    return 1;
-}
-
+#include "net_func.h"
 
 int gopher_transfer(UrlResource *rsrc)
 {

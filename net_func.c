@@ -13,7 +13,7 @@
 #include <netinet/in.h>
 
 #include "net_func.h"
-
+#include "util.h"
 
 char *
 get_proxy(const char *firstchoice)

@@ -15,7 +15,7 @@
 #include "util.h"
 #include "llist.h"
 #include "progress.h"
-
+#include "net_func.h"
 extern int default_opts;
 
 int redirect_count = 0;
@@ -118,22 +118,6 @@ ssl_close(SSLSession *sess)
     mbedtls_entropy_free(&sess->entropy);
 }
 #endif /* USE_SSL */
-
-/* Provide strndup fallback for systems missing it */
-#ifndef HAVE_STRNDUP
-static char *
-local_strndup(const char *s, size_t n)
-{
-    size_t len = 0;
-    while (len < n && s[len]) len++;
-    char *p = malloc(len + 1);
-    if (!p) return NULL;
-    memcpy(p, s, len);
-    p[len] = '\0';
-    return p;
-}
-#define strndup local_strndup
-#endif
 
 static char *
 build_request(UrlResource *rsrc)

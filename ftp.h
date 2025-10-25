@@ -11,6 +11,8 @@
 #include "url.h"
 #include "progress.h"   /* for Progress struct */
 
+
+
 /* --- Control connection --- */
 
 /**
@@ -62,13 +64,7 @@ void ftp_close_data(int data_sock);
 
 /* --- File transfer --- */
 
-/**
- * Download a file or directory listing via an open data socket.
- * Returns 1 on success, 0 on failure.
- * rsrc: UrlResource containing output path, progress options, resume offset, etc.
- * data_sock: connected data socket
- * p: optional Progress object (can be NULL)
- */
 int ftp_download_file(UrlResource *rsrc, int data_sock, Progress *p);
+int ftp_transfer(UrlResource *rsrc);
 
 #endif /* FTP_H */

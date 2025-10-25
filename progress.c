@@ -14,6 +14,7 @@
 #include "progress.h"
 #include "url.h"
 #include "config.h"
+#include "util.h"
 
 char output_buf[BUFSIZ];
 

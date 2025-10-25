@@ -11,13 +11,14 @@
 enum report_levels { DEBUG, WARN, ERR };
 
 char *string_lowercase(char *);
-int
-dump_data(UrlResource *rsrc, int sock, FILE *out);
+int dump_data(UrlResource *rsrc, int sock, FILE *out);
+int dump_data_ssl(UrlResource *rsrc, mbedtls_ssl_context *ssl, FILE *out);
 char *strconcat(const char *, ...);
 void report(enum report_levels, char *, ...);
 off_t get_file_size(const char *);
 void repchar(FILE *fp, char ch, int count);
 int transfer(UrlResource *rsrc);
+int guess_winsize();
 
 #if defined(__sgi)
 char * strndup(const char *str, size_t maxlen);

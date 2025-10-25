@@ -1,8 +1,10 @@
-/* -*- mode: C; c-basic-offset: 8; indent-tabs-mode: nil; tab-width: 8 -*- */
-
 #include "util.h"
 #include "progress.h"
 #include "config.h"
+#include "ftp.h"
+#include "gopher.h"
+#include "gemini.h"
+#include "http.h"
 
 #include <stdlib.h>
 #include <stdio.h>
@@ -54,10 +56,6 @@ strndup(const char *str, size_t maxlen)
 
         return copy;
 }
-
-// Needed because the original had strndup using DEF_WEAK, and mipspro likes #pragma better
-
-#pragma weak strndup
 
 #endif
 
