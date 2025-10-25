@@ -7,7 +7,10 @@
 #include <mbedtls/entropy.h>
 #include <mbedtls/ctr_drbg.h>
 
-int gemini_download(UrlResource *rsrc, Progress *p)
+#include "url.h"
+#include "progress.h"
+
+int gemini_download(Url *url, Progress *p)
 {
     int ret = 0;
     FILE *fp = NULL;
@@ -37,7 +40,7 @@ int gemini_download(UrlResource *rsrc, Progress *p)
     if (ret != 0) goto cleanup;
 
     /* Connect to port 1965 */
-    ret = mbedtls_net_connect(&net, rsrc->host, "1965", MBEDTLS_NET_PROTO_TCP);
+    ret = mbedtls_net_connect(&net, url->host, "1965", MBEDTLS_NET_PROTO_TCP);
     if (ret != 0) goto cleanup;
 
     /* SSL config */
@@ -54,7 +57,7 @@ int gemini_download(UrlResource *rsrc, Progress *p)
     if (ret != 0) goto cleanup;
 
     mbedtls_ssl_set_bio(&ssl, &net, mbedtls_net_send, mbedtls_net_recv, NULL);
-    mbedtls_ssl_set_hostname(&ssl, rsrc->host);
+    mbedtls_ssl_set_hostname(&ssl, url->host);
 
     /* Handshake */
     while ((ret = mbedtls_ssl_handshake(&ssl)) != 0) {
@@ -65,9 +68,9 @@ int gemini_download(UrlResource *rsrc, Progress *p)
 
     /* Send request */
     snprintf(request, sizeof(request), "gemini://%s%s%s\r\n",
-        rsrc->host,
-        rsrc->path ? rsrc->path : "/",
-        rsrc->file ? rsrc->file : "");
+        url->host,
+        url->path ? url->path : "/",
+        url->file ? url->file : "");
     len = strlen(request);
     ret = mbedtls_ssl_write(&ssl, (const unsigned char *)request, len);
     if (ret <= 0) goto cleanup;
@@ -90,7 +93,7 @@ int gemini_download(UrlResource *rsrc, Progress *p)
     }
 
     /* Open output file */
-    fp = fopen(rsrc->file ? rsrc->file : "output.gmi", "wb");
+    fp = fopen(url->file ? url->file : "output.gmi", "wb");
     if (!fp) { perror("fopen"); ret = -1; goto cleanup; }
 
     /* Init progress */

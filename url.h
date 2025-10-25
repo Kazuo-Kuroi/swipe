@@ -38,8 +38,8 @@ enum url_services {
         SERVICE_HTTP = 1,
         SERVICE_HTTPS,
         SERVICE_FTP,
+        SERVICE_GEMINI,
         SERVICE_GOPHER,
-        SERVICE_FINGER
 };
                 
 /* Error string */

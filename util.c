@@ -354,10 +354,13 @@ transfer(UrlResource *rsrc)
                 i = http_transfer(rsrc);
                 break;
         case SERVICE_HTTPS:
-                i = http_transfer(rsrc);   /* new function we’ll use */
+                i = http_transfer(rsrc);   /* Added by Kaz Kuroi */
                 break;
         case SERVICE_FTP:
                 i = ftp_transfer(rsrc);
+                break;
+        case SERVICE_GEMINI:
+                i = gemini_download(rsrc); /* Added by Kaz Kuroi */
                 break;
         case SERVICE_GOPHER:
                 i = gopher_transfer(rsrc);
