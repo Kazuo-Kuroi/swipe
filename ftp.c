@@ -25,6 +25,7 @@
 #include "url.h"
 #include "ftp.h"
 #include "options.h"
+#define FTP_BUF_SIZE 1024
 
 int
 ftp_transfer(UrlResource *rsrc)
@@ -36,6 +37,7 @@ ftp_transfer(UrlResource *rsrc)
     int ret = -1;
     char cmd[512];
     int resp;
+    char full_path[1024];
 
     /* --- 1. Connect and authenticate --- */
     ctrl_sock = ftp_connect_control(
@@ -70,7 +72,17 @@ ftp_transfer(UrlResource *rsrc)
     }
 
     /* --- 4. Issue RETR command --- */
-    snprintf(cmd, sizeof(cmd), "RETR %s\r\n", rsrc->url->path);
+    printf("[FTP] RETR path: '%s'\n", rsrc->url->path);
+
+if (rsrc->url->file && *rsrc->url->file) {
+    snprintf(full_path, sizeof(full_path), "%s%s", rsrc->url->path, rsrc->url->file);
+} else {
+    strncpy(full_path, rsrc->url->path, sizeof(full_path));
+    full_path[sizeof(full_path)-1] = '\0';
+}
+
+snprintf(cmd, sizeof(cmd), "RETR %s\r\n", full_path);
+
     resp = ftp_send_command(ctrl_sock, cmd);
     if (resp / 100 != 1) {   /* 150 = "File status okay; opening data connection" */
         fprintf(stderr, "FTP: RETR command failed (response %d)\n", resp);
@@ -113,97 +125,11 @@ cleanup:
     return ret;
 }
 
-int ftp_connect_control(const char *host, int port, 
-    const char *user, const char *pass) {
-
-    int sock;
-    struct sockaddr_in sa;
-    struct hostent *he;
-    char *line;
-    char user_buf[256];
-    char pass_buf[256];
-    char greet_buf[64];
-    int resp;
-    int greet = 0;
-  
-    /* Are we doing anonymous? */
-    
-    if (port == 0)
-        port = 21;
-    
-    if (user == NULL)
-        user = "anonymous";
-    
-    if (pass == NULL)
-        pass = "snarf@i";
-    
-    /* Resolve the hostname */
-
-	memset(&sa, 0, sizeof(sa));
-	he = gethostbyname(host);
-	if (he == NULL) {
-    	fprintf(stderr, "Error resolving domain name %s\n", host);
-    	return -1;
-	}
-	memcpy(&sa.sin_addr, he->h_addr_list[0], he->h_length);
-
-	sa.sin_family = AF_INET;
-	sa.sin_port = htons(port);
-
-	sock = socket(AF_INET, SOCK_STREAM, 0);
-	if (sock < 0) {
-    	perror("socket");
-    	return -1;
-	}
-
-	if (connect(sock, (struct sockaddr *)&sa, sizeof(sa)) < 0) {
-    	perror("connect");
-    	return -1;
-	}
-
-/* Inline read: wait for 220 greeting */
-greet = recv(sock, greet_buf, sizeof(greet_buf) - 1, 0);
-if (greet <= 0) {
-    perror("recv");
-    close(sock);
-    return -1;
-}
-greet_buf[greet] = '\0';
-
-if (strncmp(greet_buf, "220", 3) != 0) {
-    fprintf(stderr, "Unexpected FTP greeting: %s\n", greet_buf);
-    close(sock);
-    return -1;
-}
-
-snprintf(user_buf, sizeof(user_buf), "USER %s\r\n", user);
-snprintf(pass_buf, sizeof(pass_buf), "PASS %s\r\n", pass);
-
-resp = ftp_send_command(sock, user_buf);
-if (resp == 230) {
-    return sock;
-} else if (resp == 331) {
-    resp = ftp_send_command(sock, pass_buf);
-    if (resp == 230) {
-        return sock;
-    } else {
-        fprintf(stderr, "FTP login failed: wrong password\n");
-        close(sock);
-        return -1;
-    }
-} else {
-    fprintf(stderr, "FTP login failed: unexpected response %d\n", resp);
-    close(sock);
-    return -1;
-}
-
-}
-
-    
 int ftp_connect_passive(int control_sock) {
     int data_sock;
     struct sockaddr_in sa;
-    char *line;
+    char buf[512];
+    ssize_t n;
     char *start, *end;
     size_t len;
     char ip_buf[64];
@@ -211,22 +137,33 @@ int ftp_connect_passive(int control_sock) {
     char ip_str[32];
     unsigned short port;
 
-    line = ftp_send_command(control_sock, "PASV\r\n");
-    if (!line) {
-        fprintf(stderr, "Error: No response from server.\n");
+    // Send PASV command
+    if (send(control_sock, "PASV\r\n", 6, 0) < 0) {
+        perror("send PASV");
         return -1;
     }
 
-    if (strncmp(line, "227", 3) != 0) {
-        fprintf(stderr, "Passive connection failed: Try -a for active connection.\n");
+    // Read response
+    n = recv(control_sock, buf, sizeof(buf) - 1, 0);
+    if (n <= 0) {
+        perror("recv PASV");
+        return -1;
+    }
+    buf[n] = '\0';
+
+    printf("[FTP] <<< %s", buf);
+
+    if (strncmp(buf, "227", 3) != 0) {
+        fprintf(stderr, "Passive connection failed: server returned: %s\n", buf);
         return -1;
     }
 
-    start = strchr(line, '(');
-    end = strrchr(line, ')');
+    // Find the parentheses enclosing the IP and port
+    start = strchr(buf, '(');
+    end   = strrchr(buf, ')');
 
-    if (start == NULL || end == NULL || end <= start) {
-        fprintf(stderr, "Error: Malformed PASV response from FTP server.\n");
+    if (!start || !end || end <= start) {
+        fprintf(stderr, "Malformed PASV response: %s\n", buf);
         return -1;
     }
 
@@ -237,38 +174,38 @@ int ftp_connect_passive(int control_sock) {
     memcpy(ip_buf, start + 1, len);
     ip_buf[len] = '\0';
 
-    // Parse the comma-separated IP and port parts
+    // Parse IP and port
     if (sscanf(ip_buf, "%d,%d,%d,%d,%d,%d",
-               &ip1, &ip2, &ip3, &ip4, &p1, &p2) != 6) {
-        fprintf(stderr, "Error: Could not parse PASV response numbers.\n");
+               &ip1,&ip2,&ip3,&ip4,&p1,&p2) != 6) {
+        fprintf(stderr, "Failed to parse PASV numbers: %s\n", ip_buf);
         return -1;
     }
 
     snprintf(ip_str, sizeof(ip_str), "%d.%d.%d.%d", ip1, ip2, ip3, ip4);
     port = (p1 << 8) | p2;
 
+    printf("[FTP] Connecting to %s:%u...\n", ip_str, port);
+
     memset(&sa, 0, sizeof(sa));
     sa.sin_family = AF_INET;
     sa.sin_port = htons(port);
     if (inet_pton(AF_INET, ip_str, &sa.sin_addr) <= 0) {
-        fprintf(stderr, "Error: Invalid IP address parsed from PASV response.\n");
+        fprintf(stderr, "Invalid IP parsed from PASV: %s\n", ip_str);
         return -1;
     }
 
-    printf("Connecting to %s:%u ...\n", ip_str, port);
-    
     data_sock = socket(AF_INET, SOCK_STREAM, 0);
-
     if (data_sock < 0) {
         perror("socket");
         return -1;
     }
 
     if (connect(data_sock, (struct sockaddr *)&sa, sizeof(sa)) < 0) {
-        perror("connect");
+        perror("connect data socket");
+        close(data_sock);
         return -1;
     }
-     
+
     return data_sock;
 }
 
@@ -336,17 +273,15 @@ int ftp_connect_active(int control_sock) {
 int ftp_send_command(int sock, const char *cmd) {
     char buf[1024];
     ssize_t n;
-    int code = 0;
-    int first_code = 0;
+    int code = 0, first_code = 0;
     int done = 0;
 
-    /* Send command */
+    printf("[FTP] >>> %s", cmd);
     if (send(sock, cmd, strlen(cmd), 0) < 0) {
         perror("send");
         return -1;
     }
 
-    /* Read response loop */
     while (!done) {
         n = recv(sock, buf, sizeof(buf) - 1, 0);
         if (n <= 0) {
@@ -354,23 +289,113 @@ int ftp_send_command(int sock, const char *cmd) {
             return -1;
         }
         buf[n] = '\0';
+        printf("[FTP] <<< %s", buf);
 
-        /* Parse code (first 3 chars are digits) */
-        if (isdigit(buf[0]) && isdigit(buf[1]) && isdigit(buf[2])) {
-            code = atoi(buf);
+        char *line = buf;
+        while (line) {
+            // Find end of this line
+            char *next = strchr(line, '\n');
+            if (next) *next++ = '\0';
 
-            /* Check if this is the final line */
-            if (buf[3] == ' ') {
-                done = 1;
-            } else if (first_code == 0) {
-                first_code = code;
-            } else if (code == first_code && buf[3] == ' ') {
-                done = 1;
+            if (isdigit(line[0]) && isdigit(line[1]) && isdigit(line[2])) {
+                code = atoi(line);
+                if (first_code == 0) first_code = code;
+
+                // If this line has a space after code, it is the final line
+                if (line[3] == ' ') {
+                    done = 1;
+                }
             }
+
+            line = next;
         }
     }
 
     return code;
+}
+
+int ftp_connect_control(const char *host, int port,
+                        const char *user, const char *pass) {
+    int sock;
+    struct sockaddr_in sa;
+    struct hostent *he;
+
+    if (!host) return -1;
+    if (!user) user = "anonymous";
+    if (!pass) pass = "snarf@i";
+    if (port == 0) port = 21;
+
+    // Resolve hostname
+    he = gethostbyname(host);
+    if (!he) {
+        fprintf(stderr, "[FTP] Cannot resolve host %s\n", host);
+        return -1;
+    }
+
+    memset(&sa, 0, sizeof(sa));
+    sa.sin_family = AF_INET;
+    sa.sin_port = htons(port);
+    memcpy(&sa.sin_addr, he->h_addr_list[0], he->h_length);
+
+    sock = socket(AF_INET, SOCK_STREAM, 0);
+    if (sock < 0) {
+        perror("[FTP] socket");
+        return -1;
+    }
+
+    // Set a 10s receive timeout to avoid hangs
+    struct timeval tv = {10, 0};
+    setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+
+    printf("[FTP] Connecting to %s:%d...\n", host, port);
+    if (connect(sock, (struct sockaddr *)&sa, sizeof(sa)) < 0) {
+        perror("[FTP] connect");
+        close(sock);
+        return -1;
+    }
+
+    // Wait for 220 greeting
+    char greet[256];
+    ssize_t n = recv(sock, greet, sizeof(greet)-1, 0);
+    if (n <= 0) {
+        perror("[FTP] recv greeting");
+        close(sock);
+        return -1;
+    }
+    greet[n] = '\0';
+    printf("[FTP] <<< %s", greet);
+
+    if (strncmp(greet, "220", 3) != 0) {
+        fprintf(stderr, "[FTP] Unexpected greeting: %s\n", greet);
+        close(sock);
+        return -1;
+    }
+
+    // Send USER
+    char user_cmd[256];
+    snprintf(user_cmd, sizeof(user_cmd), "USER %s\r\n", user);
+    int code = ftp_send_command(sock, user_cmd);
+    if (code == 230) {
+        printf("[FTP] Logged in immediately (230)\n");
+        return sock;
+    } else if (code == 331) {
+        // Send PASS
+        char pass_cmd[256];
+        snprintf(pass_cmd, sizeof(pass_cmd), "PASS %s\r\n", pass);
+        code = ftp_send_command(sock, pass_cmd);
+        if (code == 230) {
+            printf("[FTP] Login successful (230)\n");
+            return sock;
+        } else {
+            fprintf(stderr, "[FTP] Login failed (PASS): code %d\n", code);
+            close(sock);
+            return -1;
+        }
+    } else {
+        fprintf(stderr, "[FTP] Login failed (USER): code %d\n", code);
+        close(sock);
+        return -1;
+    }
 }
 
 int ftp_accept_active(int listen_sock) {
@@ -412,8 +437,19 @@ void ftp_close_data(int data_sock) {
 }
 
 int ftp_download_file(UrlResource *rsrc, int data_sock, Progress *p)
-{
-    FILE *fp = NULL;
+{   
+    if (!rsrc || !rsrc->url || !rsrc->url->file) {
+        fprintf(stderr, "No output filename specified.\n");
+        return -1;
+    }
+
+    FILE *fp = fopen(rsrc->url->file, "wb");
+    if (!fp) {
+        perror("fopen");
+        close(data_sock);
+        return -1;
+    }
+
     char buf[8192];
     ssize_t n;
     long total = 0;
@@ -422,10 +458,10 @@ int ftp_download_file(UrlResource *rsrc, int data_sock, Progress *p)
     if (p) {
         p->current = p->offset;
         p->start_time = double_time();
-    }
-
+    } 
+    
     while ((n = recv(data_sock, buf, sizeof(buf), 0)) > 0) {
-        size_t written = fwrite(buf, 1, n, fp);
+        size_t written = fwrite(buf, 1, (size_t)n, fp);
         if (written < (size_t)n) {
             perror("fwrite");
             ret = -1;
@@ -437,15 +473,12 @@ int ftp_download_file(UrlResource *rsrc, int data_sock, Progress *p)
     }
 
     if (n < 0) {
-        perror("recv");
+        perror("recv"); 
         ret = -1;
     }
-
+    
     fclose(fp);
     close(data_sock);
-
-    if (p)
-        progress_destroy(p);
 
     return ret;
 }
