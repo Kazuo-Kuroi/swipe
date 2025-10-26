@@ -13,7 +13,6 @@
 #include "http.h"
 #include "options.h"
 #include "util.h"
-#include "llist.h"
 #include "progress.h"
 #include "net_func.h"
 extern int default_opts;
@@ -25,6 +24,13 @@ int redirect_count = 0;
 
 typedef struct _HttpHeader  HttpHeader;
 typedef struct _HttpHeaderEntry HttpHeaderEntry;
+
+typedef struct _List            List;
+
+struct _List {
+        void *data;
+        List *next;
+};
 
 struct _HttpHeader {
     List *header_list;

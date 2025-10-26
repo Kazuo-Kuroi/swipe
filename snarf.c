@@ -12,7 +12,6 @@
 #include <pwd.h>
 #include <string.h>
 #include "options.h"
-#include "llist.h"
 #include "url.h"
 #include "http.h"
 #include "ftp.h"
@@ -64,143 +63,125 @@ usage(int verbose)
                "If you don't specify a password, you will be prompted "
                 "for one.\n"
                "\n"
-               "snarf checks the SNARF_PROXY, FTP_PROXY, GOPHER_PROXY, "
-               "HTTP_PROXY, and PROXY\nenvironment variables.\n"
-               "\n"
                "snarf is free software and has NO WARRANTY. See the file "
                "COPYING for details.\n", PROGRESS_SETTING);
 
         exit(1);
 }
                 
-
-int
-main(int argc, char *argv[])
+int main(int argc, char *argv[])
 {
-        List *arglist		= NULL;
-        UrlResource *rsrc	= NULL;
-        Url *u			= NULL;
-        int retval		= 0;
-        int i;
+    UrlResource **resources = NULL;
+    size_t resource_count = 0;
+    UrlResource *rsrc = NULL;
+    Url *u = NULL;
+    int retval = 0;
+    int i;
 
-        arglist = list_new();
-        rsrc 	= url_resource_new();
+    if (argc < 2) {
+        fprintf(stderr, "snarf: not enough arguments\n");
+        usage(0);
+    }
 
-        if(argc < 2) {
-                fprintf(stderr, "snarf: not enough arguments\n");
-                usage(0); /* usage() exits */
-        }
-        
-        if (strcmp(argv[1], "--version") == 0) {
-                printf("snarf %s\n", VERSION);
-                exit(0);
-        }
+    if (strcmp(argv[1], "--version") == 0) {
+        printf("snarf %s\n", VERSION);
+        return 0;
+    }
+    if (strcmp(argv[1], "--help") == 0)
+        usage(1);
 
-        if (strcmp(argv[1], "--help") == 0) {
-                usage(1);
-        }
+    rsrc = url_resource_new();
 
-        for(i = 1; --argc; i++) {
-                if( strcmp(argv[i], "LATEST") == 0 ) {
-                        u = url_new();
-                        if( !url_init(u, LATEST_URL) ) {
-                                report(ERR, "`%s' is not a valid URL");
-                                continue;
-                        }
-
-                        rsrc->url = u;
-                        continue;
-                }
-
-                /* options */
-                if( argv[i][0] == '-' && argv[i][1] ) {
-                        if( rsrc->url ) {
-                                list_append(arglist, rsrc);
-                                rsrc = url_resource_new();
-                        }
-
-                        rsrc->options = set_options(rsrc->options, argv[i]);
-                        continue;
-                }
-
-                /* everything else */
-                if( !rsrc->url ) {
-                        u = url_new();
-                        if( !url_init(u, argv[i]) ) {
-                                report(ERR, "bad url `%s'", argv[i]);
-                                continue;
-                        }
-                        rsrc->url = u;
-                } else if( is_probably_an_url(argv[i]) ) {
-                        list_append(arglist, rsrc);
-                        rsrc = url_resource_new();
-
-                        u = url_new();
-                        if( !url_init(u, argv[i]) ) {
-                                report(ERR, "bad url `%s'", argv[i]);
-                                continue;
-                        }
-                        rsrc->url = u;
-                } else {
-                        if( rsrc->outfile )
-                                report(WARN, "ignoring `%s' for outfile",
-                                       argv[i]);
-                        else
-                                rsrc->outfile = strdup(argv[i]);
-                }
+    for (i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "LATEST") == 0) {
+            u = url_new();
+            if (!url_init(u, LATEST_URL)) {
+                report(ERR, "`%s' is not a valid URL", LATEST_URL);
+                continue;
+            }
+            rsrc->url = u;
+            continue;
         }
 
-        if( rsrc->url ) {
-                list_append(arglist, rsrc);
+        if (argv[i][0] == '-' && argv[i][1]) {
+            if (rsrc->url) {
+                resources = realloc(resources, sizeof(*resources)*(resource_count+1));
+                if (!resources) { perror("realloc"); exit(1); }
+                resources[resource_count++] = rsrc;
+                rsrc = url_resource_new();
+            }
+            rsrc->options = set_options(rsrc->options, argv[i]);
+            continue;
         }
 
-        if (arglist->data == NULL) {
-                fprintf(stderr, "snarf: not enough arguments\n");
-                usage(0);
+        if (!rsrc->url) {
+            u = url_new();
+            if (!url_init(u, argv[i])) {
+                report(ERR, "bad url `%s'", argv[i]);
+                continue;
+            }
+            rsrc->url = u;
+        } else if (is_probably_an_url(argv[i])) {
+            resources = realloc(resources, sizeof(*resources)*(resource_count+1));
+            if (!resources) { perror("realloc"); exit(1); }
+            resources[resource_count++] = rsrc;
+            rsrc = url_resource_new();
+
+            u = url_new();
+            if (!url_init(u, argv[i])) {
+                report(ERR, "bad url `%s'", argv[i]);
+                continue;
+            }
+            rsrc->url = u;
+        } else {
+            if (rsrc->outfile)
+                report(WARN, "ignoring `%s' for outfile", argv[i]);
+            else
+                rsrc->outfile = strdup(argv[i]);
+        }
+    }
+
+    if (rsrc->url) {
+        resources = realloc(resources, sizeof(*resources)*(resource_count+1));
+        resources[resource_count++] = rsrc;
+    } else {
+        url_resource_destroy(rsrc);
+    }
+
+    if (resource_count == 0) {
+        fprintf(stderr, "snarf: not enough arguments\n");
+        usage(0);
+    }
+
+    for (size_t j = 0; j < resource_count; j++) {
+        rsrc = resources[j];
+        u = rsrc->url;
+
+        if (!rsrc->outfile && u->file)
+            rsrc->outfile = strdup(u->file);
+
+        if (rsrc->outfile) {
+            rsrc->outfile_offset = get_file_size(rsrc->outfile);
+            if (rsrc->outfile_offset && !(rsrc->options & OPT_NORESUME)) {
+                fprintf(stderr, "setting resume on existing file `%s' at %ld bytes\n",
+                        rsrc->outfile, rsrc->outfile_offset);
+                rsrc->options |= OPT_RESUME;
+            }
         }
 
-        /* walk through the arglist and output and do that thing you
-           do so well */
-
-        while (arglist != NULL) {
-                rsrc = arglist->data;
-                arglist = arglist->next;
-                u = rsrc->url;
-
-                if( !rsrc->outfile && u->file )
-                        rsrc->outfile = strdup(u->file);
-
-                if( rsrc->outfile ) {
-                        rsrc->outfile_offset = get_file_size(rsrc->outfile);
-                        
-                        if (rsrc->outfile_offset && 
-                            !(rsrc->options & OPT_NORESUME)) {
-                                fprintf(stderr, "setting resume on "
-                                        "existing file `%s' at %ld bytes\n", 
-                                        rsrc->outfile, rsrc->outfile_offset);
-                                rsrc->options |= OPT_RESUME;
-                        }
-                }
-                        
-
-                if (u->username && !u->password) {
-                        char *prompt = NULL;
-                        
-                        prompt = strconcat("Password for ",
-                                           u->username, "@",
-                                           u->host, ": ", NULL);
-                        
-                        u->password = strdup(getpass(prompt));
-                        free(prompt);
-                }
-
-                i = transfer(rsrc);
-                if (i == 0)
-                        retval++;
-
-                url_resource_destroy(rsrc);
+        if (u->username && !u->password) {
+            char *prompt = strconcat("Password for ", u->username, "@", u->host, ": ", NULL);
+            u->password = strdup(getpass(prompt));
+            free(prompt);
         }
-                
-        return retval;
+
+        if (transfer(rsrc) == 0)
+            retval++;
+
+        url_resource_destroy(rsrc);
+    }
+
+    free(resources);
+    return retval == (int)resource_count ? 0 : 1;
 }
-        
+
