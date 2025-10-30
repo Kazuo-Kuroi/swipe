@@ -10,7 +10,7 @@ PREFIX  = /usr/local
 MBEDTLS_CFLAGS ?= -I/usr/nekoware/include
 MBEDTLS_LDFLAGS ?= /usr/nekoware/lib32/libmbedtls.a /usr/nekoware/lib32/libmbedx509.a /usr/nekoware/lib32/libmbedcrypto.a /usr/nekoware/lib32/libxg.a
 
-OBJS = ftp.o http.o gemini.o options.o net_func.o snarf.o url.o progress.o util.o gopher.o
+OBJS = ftp.o http.o gemini.o io.o options.o net_func.o snarf.o url.o progress.o util.o gopher.o
 
 all: snarf
 

@@ -10,9 +10,10 @@
 #include <pwd.h>
 
 #include "url.h"
+#include "util.h"
 #include "http.h"
 #include "options.h"
-#include "util.h"
+#include "io.h"
 #include "progress.h"
 #include "net_func.h"
 extern int default_opts;

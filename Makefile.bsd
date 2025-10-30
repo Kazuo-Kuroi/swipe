@@ -10,7 +10,7 @@ PREFIX  = /usr/local
 MBEDTLS_CFLAGS ?= -I/usr/pkg/include
 MBEDTLS_LDFLAGS ?= /usr/pkg/lib/libmbedtls.a /usr/pkg/lib/libmbedx509.a /usr/pkg/lib/libmbedcrypto.a
 
-OBJS = ftp.o http.o gemini.o options.o net_func.o snarf.o url.o progress.o util.o gopher.o
+OBJS = ftp.o http.o gemini.o io.o options.o net_func.o snarf.o url.o progress.o util.o gopher.o
 
 all: snarf
 

@@ -11,8 +11,6 @@
 enum report_levels { DEBUG, WARN, ERR };
 
 char *string_lowercase(char *);
-int dump_data(UrlResource *rsrc, int sock, FILE *out);
-int dump_data_ssl(UrlResource *rsrc, mbedtls_ssl_context *ssl, FILE *out);
 char *strconcat(const char *, ...);
 void report(enum report_levels, char *, ...);
 off_t get_file_size(const char *);

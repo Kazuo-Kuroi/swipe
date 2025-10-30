@@ -1,12 +1,9 @@
-/* -*- mode: C; c-basic-offset: 8; indent-tabs-mode: nil; tab-width: 8 -*- */
-
 #include "config.h"
 
 #include "options.h"
 #include "util.h"
 
 int default_opts;
-extern int debug_enabled;
 
 unsigned char
 set_options(unsigned char opts, char *optstring)
@@ -65,9 +62,6 @@ set_options(unsigned char opts, char *optstring)
                         default_opts |= OPT_PROGRESS;
                         break;
 
-                case 'd':
-                        debug_enabled = !debug_enabled;
-                        break;
                 default:
                         report(WARN, "unknown option `%c', ignoring", optstring[i]);
                 }
