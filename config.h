@@ -1,19 +1,5 @@
-/* config.h.  Generated automatically by configure.  */
-
-/* Define to empty if the keyword does not work.  */
-/* #undef const */
-
-/* Define to `long' if <sys/types.h> doesn't define.  */
-/* #undef off_t */
-
-/* Define if you have the ANSI C header files.  */
-#define STDC_HEADERS 1
-
 #define PACKAGE "snarf-neo"
 #define VERSION "7.2"
-
-/* Use ioctl() to determine window width */
-/* #undef GUESS_WINSIZE */
 
 /* Define if you have the gettimeofday function.  */
 #define HAVE_GETTIMEOFDAY 1
@@ -26,12 +12,6 @@
 
 /* Define if you have the <stdarg.h> header file.  */
 #define HAVE_STDARG_H 1
-
-/* Define if you have the <string.h> header file.  */
-/* #undef HAVE_STRING_H */
-
-/* Define if you have the <strings.h> header file.  */
-#define HAVE_STRINGS_H 1
 
 /* Define if you have the <sys/ioctl.h> header file.  */
 #define HAVE_SYS_IOCTL_H 1
