@@ -184,4 +184,3 @@ int main(int argc, char *argv[])
     free(resources);
     return retval == (int)resource_count ? 0 : 1;
 }
-

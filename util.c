@@ -232,44 +232,52 @@ get_file_size(const char *file)
                 return(file_info.st_size);
 }
 
-
-
-int debug_enabled = 0;
-
-/* taken from glib */
 char *
-strconcat (const char *string1, ...)
+strconcat(const char *first, ...)
 {
-        unsigned int   l;
-        va_list args;
-        char   *s;
-        char   *concat;
-  
-        l = 1 + strlen (string1);
-        va_start (args, string1);
-        s = va_arg (args, char *);
+    va_list args;
+    const char *s;
+    size_t total_len;
+    char *result;
+    char *p;
 
-        while( s ) {
-                l += strlen (s);
-                s = va_arg (args, char *);
-        }
-        va_end (args);
-  
-        concat = malloc(l);
-        concat[0] = 0;
-  
-        strcat (concat, string1);
-        va_start (args, string1);
-        s = va_arg (args, char *);
-        while (s) {
-                strcat (concat, s);
-                s = va_arg (args, char *);
-        }
-        va_end (args);
-  
-        return concat;
+    /* Check for NULL input */
+    if (first == NULL)
+        return NULL;
+
+    /* --- First pass: calculate total length --- */
+    total_len = strlen(first);
+    va_start(args, first);
+    s = va_arg(args, const char *);
+    while (s != NULL) {
+        total_len += strlen(s);
+        s = va_arg(args, const char *);
+    }
+    va_end(args);
+
+    /* --- Allocate memory for concatenated string --- */
+    result = (char *)malloc(total_len + 1);
+    if (result == NULL)
+        return NULL;
+
+    /* --- Second pass: copy strings efficiently --- */
+    p = result;
+    strcpy(p, first);
+    p += strlen(first);
+
+    va_start(args, first);
+    s = va_arg(args, const char *);
+    while (s != NULL) {
+        size_t len = strlen(s);
+        memcpy(p, s, len);
+        p += len;
+        s = va_arg(args, const char *);
+    }
+    va_end(args);
+
+    *p = '\0';
+    return result;
 }
-
 
 void
 report(enum report_levels lev, char *format, ...)
