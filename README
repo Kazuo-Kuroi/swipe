@@ -43,7 +43,21 @@ Some cruft is to be expected.
 
 Building is as simple as typing make to get usage. 
 
-Installation is not yet fully supported. Please install manually
+Installation is not yet fully supported. Please install manually.
+
+## RFC Period
+
+We contacted Zach Beane requesting that he consider giving us a limited scope
+relicense auth (mostly original code from snarf). He refused. As a result,
+we are entering an RFC/relicense period. We will rewrite and redo the 
+util.c/url.c/options.c/snarf.c functions, and start working towards passing
+a code audit to obtain necessary clearance to MIT License the project. 
+
+We will through January 31st take written complaints and questions from the public
+as we work to redo the remaining software entirely. We appreciate Xach's decision, 
+but will be moving ahead. 
+
+The project rename is likely to become "swipe" in the near future. 
 
 ## Maintainer
 
