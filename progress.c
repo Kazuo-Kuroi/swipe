@@ -18,6 +18,10 @@
 
 char output_buf[BUFSIZ];
 
+#define PROGRESS_MARGIN_LEFT   30
+#define PROGRESS_MARGIN_RIGHT  9
+#define PROGRESS_PADDING       16
+
 double double_time(void) {
 #ifdef HAVE_GETTIMEOFDAY
 	struct timeval tv;
@@ -48,84 +52,98 @@ progress_new(void)
         return new_progress;
 }
 
-
 int
 progress_init(Progress *p, UrlResource *rsrc, long int len)
 {
-        char *filename 	= NULL;
-        int win_width	= 0;
-        int total_units	= 0;
+    char filename[25];
+    int win_width = 79;
+    int total_units = 0;
+    char *cols_env;
 
-        if( !p )
-                return 0;
+    if (!p)
+        return 0;
 
-        p->rsrc = rsrc;
+    p->rsrc = rsrc;
 
 #ifndef PROGRESS_DEFAULT_OFF
-        if( rsrc->options & OPT_PROGRESS ) {
-                p->tty = 1;
+    if (rsrc->options & OPT_PROGRESS) {
+        p->tty = 1;
+    } else {
+        if (!isatty(2) || rsrc->outfile[0] == '-' ||
+            (rsrc->options & OPT_QUIET)) {
+            p->tty = 0;
+            return 1;
         } else {
-                if( (!isatty(2)) || (rsrc->outfile[0] == '-') || 
-                    (rsrc->options & OPT_QUIET) ) {
-            
-                        p->tty = 0;
-                        return 1;
-                } else {
-                        p->tty = 1;
-                }
+            p->tty = 1;
         }
+    }
 #else
-        if( rsrc->options & OPT_PROGRESS )
-                p->tty = 1;
-        else {
-                p->tty = 0;
-                return 1;
-        }
-#endif /* PROGRESS_DEFAULT_OFF */
-        
-        win_width = guess_winsize();
-
-        if( win_width > 30 )
-                total_units = win_width - (30 + 9 + 16);
-        else {
-                /* the window is pathetically narrow; bail */
-                total_units = 20;
-        }
-
-        p->length = len;
-
-        /* buffering stderr: no flicker! yay! */
-        setbuf(stderr, (char *)&output_buf);
-
-        fprintf(stderr, "%s (", rsrc->url->full_url);
-
-        if( total_units && len ) {
-                p->length = len;
-                p->max_hashes = total_units;
-                fprintf(stderr, "%dK", (int )(len / 1024));
-        } else {
-                fprintf(stderr, "unknown size");
-        }
-
-        fprintf(stderr, ")\n");
-
-        p->current = 0;
-
-        filename = strdup(rsrc->outfile);
-        
-        if( strlen(filename) > 24 )
-                filename[24] = '\0';
-
-        fprintf(stderr, "%-25s[", filename);
-
-        if( p->length )
-                repchar(stderr, ' ', p->max_hashes);
-        else
-                fputc('+', stderr);
-
-        fprintf(stderr, "] %7dK", (int )p->current);
-        fflush(stderr);
+    if (rsrc->options & OPT_PROGRESS)
+        p->tty = 1;
+    else {
+        p->tty = 0;
         return 1;
+    }
+#endif /* PROGRESS_DEFAULT_OFF */
+
+    /* --- Determine terminal width --- */
+    cols_env = getenv("COLUMNS");
+
+#if defined(HAVE_SYS_IOCTL_H) && defined(TIOCGWINSZ)
+    {
+        struct winsize ws;
+        if (ioctl(STDERR_FILENO, TIOCGWINSZ, &ws) == 0 && ws.ws_col > 0)
+            win_width = ws.ws_col - 1;
+        else if (cols_env)
+            win_width = atoi(cols_env);
+    }
+#else
+    if (cols_env)
+        win_width = atoi(cols_env);
+#endif
+    if (win_width <= 0)
+        win_width = 79;
+
+    /* --- Layout calculations --- */
+    if (win_width > PROGRESS_MARGIN_LEFT)
+        total_units = win_width - (PROGRESS_MARGIN_LEFT +
+                                   PROGRESS_MARGIN_RIGHT +
+                                   PROGRESS_PADDING);
+    else
+        total_units = 20;
+
+    p->length = len;
+
+    /* Buffered stderr: smoother progress display */
+    static char output_buf[BUFSIZ];
+    setbuf(stderr, output_buf);
+
+    fprintf(stderr, "%s (", rsrc->url->full_url);
+
+    if (total_units && len > 0) {
+        p->max_hashes = total_units;
+        fprintf(stderr, "%dK", (int)(len / 1024));
+    } else {
+        fprintf(stderr, "unknown size");
+    }
+
+    fprintf(stderr, ")\n");
+
+    p->current = 0;
+
+    strncpy(filename, rsrc->outfile, 24);
+    filename[24] = '\0';
+
+    fprintf(stderr, "%-25s[", filename);
+
+    if (p->length)
+        repchar(stderr, ' ', p->max_hashes);
+    else
+        fputc('+', stderr);
+
+    fprintf(stderr, "] %7dK", (int)p->current);
+    fflush(stderr);
+    return 1;
 }
 
 void

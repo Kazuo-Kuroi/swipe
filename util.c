@@ -82,26 +82,6 @@ repchar(FILE *fp, char ch, int count)
 }
 
 
-int
-guess_winsize()
-{
-#if (defined(HAVE_SYS_IOCTL_H) && defined(GUESS_WINSIZE))
-        int width;
-        struct winsize ws;
-
-        if( ioctl(STDERR_FILENO, TIOCGWINSZ, &ws) == -1 ||
-            ws.ws_col == 0 )
-                width = 79;
-        else
-                width = ws.ws_col - 1;
-
-        return width;
-#else
-        return 79;
-#endif /* defined(HAVE_SYS_IOCTL_H) && defined(GUESS_WINSIZE) */
-}
-
-
 char *
 string_lowercase(char *string)
 {

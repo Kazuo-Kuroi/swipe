@@ -16,7 +16,6 @@ void report(enum report_levels, char *, ...);
 off_t get_file_size(const char *);
 void repchar(FILE *fp, char ch, int count);
 int transfer(UrlResource *rsrc);
-int guess_winsize();
 
 #if defined(__sgi)
 char * strndup(const char *str, size_t maxlen);
