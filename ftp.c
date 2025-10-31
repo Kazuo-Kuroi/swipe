@@ -303,7 +303,7 @@ int ftp_connect_control(const char *host, int port,
 
     if (!host) return -1;
     if (!user) user = "anonymous";
-    if (!pass) pass = "snarf@i";
+    if (!pass) pass = "swipe@i";
     if (port == 0) port = 21;
 
     he = gethostbyname(host);

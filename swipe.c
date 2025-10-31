@@ -1,10 +1,3 @@
-/*
- * This program is licensed to you under the terms of the GNU General
- * Public License. You should have recieved a copy of it with this
- * program; if you did not, you can view the terms at http://www.gnu.org/.
- *
- */
-
 #include "config.h"
 
 #include <stdio.h>
@@ -18,7 +11,7 @@
 #include "gopher.h"
 #include "util.h"
 
-#define LATEST_URL "https://codeberg.org/IRIXNet-Development/https-snarf"
+#define LATEST_URL "https://codeberg.org/IRIXNet-Development/snarf-neo"
 
 #ifdef PROGRESS_DEFAULT_OFF
 #define PROGRESS_SETTING "off"
@@ -30,12 +23,12 @@ static void
 usage(int verbose)
 {
         if (!verbose) {
-                fprintf(stderr, "Use `snarf --help' for help\n");
+                fprintf(stderr, "Use `swipe --help' for help\n");
                 exit(1);
         }
 
-        printf("This is snarf, version %s\n", VERSION);
-        printf("usage: snarf [OPTIONS] URL [OUTFILE] ...\n");
+        printf("This is swipe, version %s\n", VERSION);
+        printf("usage: swipe [OPTIONS] URL [OUTFILE] ...\n");
         printf("Options:\n"
                "    -a     Force active FTP (default is passive)\n"
                "    -v     Verbose; print anything the server sends\n" 
@@ -43,7 +36,6 @@ usage(int verbose)
                "    -p     Force printing of progress bars (overrides -q)\n"
                "    -r     Resume downloading a partially transferred file\n"
                "    -n     Ignore '-r' and transfer file in its entirety\n"
-               "    -z     Spoof Navigator user-agent string\n"
                "\n"
                "Lowercase option letters only affect the URLs that "
                "immediately follow them.\n"
@@ -63,7 +55,7 @@ usage(int verbose)
                "If you don't specify a password, you will be prompted "
                 "for one.\n"
                "\n"
-               "snarf is free software and has NO WARRANTY. See the file "
+               "swipe is free software and has NO WARRANTY. See the file "
                "COPYING for details.\n", PROGRESS_SETTING);
 
         exit(1);
@@ -79,12 +71,12 @@ int main(int argc, char *argv[])
     int i;
 
     if (argc < 2) {
-        fprintf(stderr, "snarf: not enough arguments\n");
+        fprintf(stderr, "swipe: not enough arguments\n");
         usage(0);
     }
 
     if (strcmp(argv[1], "--version") == 0) {
-        printf("snarf %s\n", VERSION);
+        printf("swipe %s\n", VERSION);
         return 0;
     }
     if (strcmp(argv[1], "--help") == 0)
@@ -149,7 +141,7 @@ int main(int argc, char *argv[])
     }
 
     if (resource_count == 0) {
-        fprintf(stderr, "snarf: not enough arguments\n");
+        fprintf(stderr, "swipe: not enough arguments\n");
         usage(0);
     }
 

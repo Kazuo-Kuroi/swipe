@@ -21,7 +21,7 @@ extern int default_opts;
 int redirect_count = 0;
 #define REDIRECT_MAX 10
 
-#define USER_AGENT "snarf/" VERSION " (http://www.xach.com/snarf)"
+#define USER_AGENT "swipe/" VERSION
 
 typedef struct _HttpHeader  HttpHeader;
 typedef struct _HttpHeaderEntry HttpHeaderEntry;
@@ -63,7 +63,7 @@ static int
 ssl_connect(SSLSession *sess, const char *hostname, const char *port)
 {
     int ret;
-    const char *pers = "https_snarf";
+    const char *pers = "swipe";
 
     mbedtls_net_init(&sess->net);
     mbedtls_ssl_init(&sess->ssl);

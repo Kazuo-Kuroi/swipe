@@ -1,9 +1,6 @@
-# snarf-neo
+# swipe
 
-**snarf-neo** is a simple multi-protocol downloader  now with **HTTPS** support.  
-Originally written by **Zach Beane** of [xach.com](http://xach.com), *snarf* supported FTP, Gopher, and HTTP downloads with a focus on simplicity and portability.
-
-This **neo** branch continues that legacy with a modernized core and TLS support via **mbedTLS**.
+**swipe** is a simple multi-protocol downloader originally a fork of snarf.  
 
 ---
 
@@ -30,7 +27,7 @@ This **neo** branch continues that legacy with a modernized core and TLS support
 
 ## Build Instructions
 
-snarf-neo is designed currently for NetBSD and IRIX, support 
+swipe is designed currently for POSIX, tested on NetBSD and IRIX, support 
 for other platforms is welcomed!
 
 You must have:
@@ -38,8 +35,7 @@ You must have:
 mbedtls 2.x
 a decent make, e.g. gnu make or smake
 
-Edit config.h -- this simply is an artefact of old snarf. 
-Some cruft is to be expected. 
+Edit config.h 
 
 Building is as simple as typing make to get usage. 
 
@@ -57,7 +53,6 @@ We will through January 31st take written complaints and questions from the publ
 as we work to redo the remaining software entirely. We appreciate Xach's decision, 
 but will be moving ahead. 
 
-The project rename is likely to become "swipe" in the near future. 
 
 ## Maintainer
 
@@ -68,5 +63,5 @@ The project rename is likely to become "swipe" in the near future.
 
 ## License
 
-This program is licensed under the **GNU General Public License v2**.  
-See the included `COPYING` file for full terms.
+This program is licensed under the **MIT License**.  
+See the included `LICENSE` file for full terms.

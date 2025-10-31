@@ -1,4 +1,4 @@
-/* ftp.h - Clean FTP interface for snarf
+/* ftp.h - Clean FTP interface for swipe
  *
  * Provides control and data connection handling, plus file transfer.
  * Supports passive and active FTP, binary mode, resume, and basic progress reporting.
@@ -21,7 +21,7 @@
  * host: server hostname
  * port: server port (default 21)
  * user: username (anonymous if NULL)
- * pass: password (snarf@ by default)
+ * pass: password (swipe@ by default)
  */
 int ftp_connect_control(const char *host, int port, const char *user, const char *pass);
 
