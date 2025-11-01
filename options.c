@@ -6,59 +6,62 @@
 int default_opts;
 
 unsigned char
-set_options(unsigned char opts, char *optstring)
+set_options(unsigned char opts, const char *optstring)
 {
-        int i;
+    int i;
 
-        for(i = 0; optstring[i]; i++) {
-                switch (optstring[i]) {
-                case '-':
-                        break;
+    /* Default: no resume unless explicitly requested */
+    opts |= OPT_NORESUME;
 
-                case 'r':
-                        opts |= OPT_RESUME;
-                        break;
-                case 'R':
-                        default_opts |= OPT_RESUME;
-                        break;
-                case 'n':
-                        opts |= OPT_NORESUME;
-                        break;
-                case 'N':
-                        opts |= OPT_NORESUME;
+    for (i = 0; optstring && optstring[i]; i++) {
+        switch (optstring[i]) {
+        case '-':
+            break;
 
-                case 'v':
-                        opts |= OPT_VERBOSE;
-                        break;
-                case 'V':
-                        default_opts |= OPT_VERBOSE;
-                        break;
+        case 'r':  /* enable resume for this invocation */
+            opts &= ~OPT_NORESUME;
+            opts |= OPT_RESUME;
+            break;
 
-                case 'a':
-                        opts |= OPT_ACTIVE;
-                        break;
-                case 'A':
-                        default_opts |= OPT_ACTIVE;
-                        break;
+        case 'R':  /* enable resume globally */
+            default_opts &= ~OPT_NORESUME;
+            default_opts |= OPT_RESUME;
+            break;
 
-                case 'q':
-                        opts |= OPT_QUIET;
-                        break;
-                case 'Q':
-                        default_opts |= OPT_QUIET;
-                        break;
+        case 'v':
+            opts |= OPT_VERBOSE;
+            break;
+        case 'V':
+            default_opts |= OPT_VERBOSE;
+            break;
 
-                case 'p':
-                        opts |= OPT_PROGRESS;
-                        break;
-                case 'P':
-                        default_opts |= OPT_PROGRESS;
-                        break;
+        case 'a':
+            opts |= OPT_ACTIVE;
+            break;
+        case 'A':
+            default_opts |= OPT_ACTIVE;
+            break;
 
-                default:
-                        fprintf(stderr, "unknown option `%c', ignoring\n", optstring[i]);
-                }
+        case 'q':
+            opts |= OPT_QUIET;
+            break;
+        case 'Q':
+            default_opts |= OPT_QUIET;
+            break;
+
+        case 'p':
+            opts |= OPT_PROGRESS;
+            break;
+        case 'P':
+            default_opts |= OPT_PROGRESS;
+            break;
+
+        default:
+            fprintf(stderr, "unknown option `%c', ignoring\n", optstring[i]);
+            break;
         }
+    }
 
-        return opts;
+    return opts;
 }
+
