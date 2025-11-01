@@ -34,13 +34,6 @@ set_options(unsigned char opts, char *optstring)
                         default_opts |= OPT_VERBOSE;
                         break;
 
-                case 'z':
-                        opts |= OPT_BE_MOZILLA;
-                        break;
-                case 'Z':
-                        default_opts |= OPT_BE_MOZILLA;
-                        break;
-
                 case 'a':
                         opts |= OPT_ACTIVE;
                         break;
@@ -63,7 +56,7 @@ set_options(unsigned char opts, char *optstring)
                         break;
 
                 default:
-                        report(WARN, "unknown option `%c', ignoring", optstring[i]);
+                        fprintf(stderr, "unknown option `%c', ignoring\n", optstring[i]);
                 }
         }
 

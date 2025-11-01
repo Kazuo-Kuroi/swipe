@@ -63,7 +63,7 @@ int gopher_transfer(UrlResource *rsrc)
     /* open output file */
     out = open_outfile(rsrc);
     if (!out) {
-        report(ERR, "opening %s: %s", rsrc->outfile, strerror(errno));
+        report(ERR, "opening %s", rsrc->outfile);
         close(sock);
         return 0;
     }

@@ -19,14 +19,17 @@ Url *url_new(void)
 void url_destroy(Url *u)
 {
     if (!u) return;
+
     free(u->full_url);
     free(u->username);
     free(u->password);
     free(u->host);
     free(u->path);
     free(u->file);
-    free(u);
+
+    memset(u, 0, sizeof(*u));  // reset for reuse
 }
+
 
 UrlResource *url_resource_new(void)
 {
@@ -89,7 +92,8 @@ static const char *detect_service(const char *url, Url *u)
 static const char *extract_userinfo(const char *s, Url *u)
 {
     const char *at = strchr(s, '@');
-    if (!at) return s;
+    if (!at)
+        return s;
 
     const char *colon = strchr(s, ':');
     if (colon && colon < at) {
@@ -105,14 +109,22 @@ static const char *extract_userinfo(const char *s, Url *u)
 static const char *extract_hostport(const char *s, Url *u)
 {
     const char *p = s;
-    while (*p && *p != '/' && *p != ':') p++;
+    while (*p && *p != '/' && *p != ':')
+        p++;
+
     u->host = strndup(s, p - s);
 
     if (*p == ':') {
         const char *portstart = ++p;
-        while (isdigit(*p)) p++;
-        if (portstart != p)
-            u->port = atoi(strndup(portstart, p - portstart));
+        while (isdigit((unsigned char)*p))
+            p++;
+        if (portstart != p) {
+            char *tmp = strndup(portstart, p - portstart);
+            if (tmp) {
+                u->port = atoi(tmp);
+                free(tmp);
+            }
+        }
     }
 
     return p;
@@ -120,7 +132,8 @@ static const char *extract_hostport(const char *s, Url *u)
 
 static const char *extract_pathfile(const char *s, Url *u)
 {
-    if (!*s) return s;
+    if (!*s)
+        return s;
 
     const char *slash = strrchr(s, '/');
     if (slash) {
@@ -135,10 +148,19 @@ static const char *extract_pathfile(const char *s, Url *u)
 
 Url *url_init(Url *u, const char *string)
 {
-    if (!u || !string) return NULL;
+    if (!u || !string)
+        return NULL;
+
+    /* Clean up any previous contents first */
+    memset(u, 0, sizeof(*u));
 
     u->full_url = strdup(string);
+    if (!u->full_url)
+        return NULL;
+
     const char *sp = detect_service(string, u);
+    if (!sp)
+        return NULL;
 
     sp = extract_userinfo(sp, u);
     sp = extract_hostport(sp, u);

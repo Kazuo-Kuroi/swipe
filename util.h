@@ -12,7 +12,7 @@ enum report_levels { DEBUG, WARN, ERR };
 
 char *string_lowercase(char *);
 char *strconcat(const char *, ...);
-void report(enum report_levels, char *, ...);
+void report(enum report_levels lev, const char *format, ...);
 off_t get_file_size(const char *);
 void repchar(FILE *fp, char ch, int count);
 int transfer(UrlResource *rsrc);

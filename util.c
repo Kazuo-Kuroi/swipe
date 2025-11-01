@@ -33,8 +33,6 @@
 #include "options.h"
 
 
-/*char output_buf[BUFSIZ];*/
-
 #if defined(__sgi) /* add other OSes lacking here */
 char *
 strndup(const char *str, size_t maxlen)
@@ -51,68 +49,52 @@ strndup(const char *str, size_t maxlen)
 
         return copy;
 }
-
 #endif
-
-
-#ifndef HAVE_STRERROR
-
-extern int sys_nerr;
-extern char *sys_errlist[];
-
-const char *
-strerror(int index)
-{
-        if( (index > 0) && (index <= sys_nerr) ) {
-                return sys_errlist[index];
-        } else if(index==0) {
-                return "No error";
-        } else {
-                return "Unknown error";
-        }
-}
-
-#endif /* !HAVE_STRERROR */
 
 void
 repchar(FILE *fp, char ch, int count)
 {
-        while(count--)
-                fputc(ch, fp);
+    if (!fp || count <= 0)
+        return;
+
+    while (count-- > 0) {
+        if (fputc(ch, fp) == EOF)
+            break;  /* stop on write error */
+    }
 }
-
-
+ 
 char *
 string_lowercase(char *string)
 {
-        char *start = string;
+    char *start = string;
 
-        if( string == NULL )
-                return NULL;
+    if (!string)
+        return NULL;
 
-        while( *string ) {
-                *string = tolower(*string);
-                string++;
-        }
+    while (*string) {
+        *string = (char)tolower((unsigned char)*string);
+        string++;
+    }
 
-        return start;
+    return start;
 }
 
 off_t
 get_file_size(const char *file)
 {
-        struct stat file_info;
+    struct stat file_info;
 
-        if( !(file || *file) )
-                return 0;
+    if (!file || !*file)
+        return -1;
 
-        if( file[0] == '-' )
-                return 0;
+    /* Treat "-" as stdin sentinel */
+    if (strcmp(file, "-") == 0)
+        return -1;
 
-        if( stat(file, &file_info) == -1 )
-                return 0;
-        else
-                return(file_info.st_size);
+    if (stat(file, &file_info) == -1)
+        return -1;
+
+    return file_info.st_size;
 }
 
 char *
@@ -163,75 +145,65 @@ strconcat(const char *first, ...)
 }
 
 void
-report(enum report_levels lev, char *format, ...)
+report(enum report_levels lev, const char *format, ...)
 {
-        switch( lev ) {
-        case DEBUG:
-                fprintf(stderr, "debug: ");
-                break;
-        case WARN:
-                fprintf(stderr, "warning: ");
-                break;
-        case ERR:
-                fprintf(stderr, "error: ");
-                break;
-        default:
-                break;
-        }
+    switch (lev) {
+    case DEBUG:
+        fprintf(stderr, "debug: ");
+        break;
+    case WARN:
+        fprintf(stderr, "warning: ");
+        break;
+    case ERR:
+        fprintf(stderr, "error: ");
+        break;
+    default:
+        break;
+    }
 
-        if( format ) {
-                va_list args;
-                va_start(args, format);
-                vfprintf(stderr, format, args);
-                va_end(args);
-                fprintf(stderr, "\n");
-        }
+    if (format) {
+        va_list args;
+        va_start(args, format);
+        vfprintf(stderr, format, args);
+        va_end(args);
+    }
+
+    if (lev == ERR && errno)
+        fprintf(stderr, ": %d\n", errno), perror("system");
+    else
+        fprintf(stderr, "\n");
 }
-
-
-
-#ifndef HAVE_STRDUP
-char *
-strdup(const char *s)
-{
-        char *new_string = NULL;
-
-        if (s == NULL)
-                return NULL;
-
-        new_string = malloc(strlen(s) + 1);
-
-        strcpy(new_string, s);
-
-        return new_string;
-}
-#endif /* HAVE_STRDUP */
-
 
 int
 transfer(UrlResource *rsrc)
 {
-        int i;
+    int i = 0;  /* default to failure */
 
-        switch (rsrc->url->service_type) {
-        case SERVICE_HTTP:
-                i = http_transfer(rsrc);
-                break;
-        case SERVICE_HTTPS:
-                i = http_transfer(rsrc);   /* Added by Kaz Kuroi */
-                break;
-        case SERVICE_FTP:
-                i = ftp_transfer(rsrc);
-                break;
-        case SERVICE_GEMINI:
-                i = gemini_transfer(rsrc); /* Added by Kaz Kuroi */
-                break;
-        case SERVICE_GOPHER:
-                i = gopher_transfer(rsrc);
-                break;
-        default:
-                report(ERR, "bad url: %s", rsrc->url->full_url);
-        }
+    if (!rsrc || !rsrc->url) {
+        report(ERR, "null resource passed to transfer()");
+        return 0;
+    }
 
-        return i;
+    switch (rsrc->url->service_type) {
+    case SERVICE_HTTP:
+    case SERVICE_HTTPS:
+        i = http_transfer(rsrc);
+        break;
+    case SERVICE_FTP:
+        i = ftp_transfer(rsrc);
+        break;
+    case SERVICE_GEMINI:
+        i = gemini_transfer(rsrc);
+        break;
+    case SERVICE_GOPHER:
+        i = gopher_transfer(rsrc);
+        break;
+    default:
+        report(ERR, "bad url: %s", rsrc->url->full_url);
+        i = 0;
+        break;
+    }
+
+    return i;
 }
+
