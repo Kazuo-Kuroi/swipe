@@ -1,27 +1,28 @@
 /* FTP client implementation for file transfer */
 
-#include <config.h>
-
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
 #include <ctype.h>
-#include <sys/types.h>
-#include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
+#include <netdb.h>
+#include <errno.h>
 
 #ifdef HAVE_STDARG_H
 # include <stdarg.h>
 #endif
 
-#include <netdb.h>
-#include <errno.h>
+#include <sys/types.h>
+#include <sys/socket.h>
+
 #include "http.h"
 #include "util.h"
 #include "url.h"
 #include "ftp.h"
 #include "options.h"
+
+#include "config.h"
 
 #define FTP_BUF_SIZE 1024
 

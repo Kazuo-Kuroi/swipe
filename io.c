@@ -1,39 +1,14 @@
-
-#include "util.h"
-#include "progress.h"
-#include "config.h"
-#include "ftp.h"
-#include "gopher.h"
-#include "gemini.h"
-#include "http.h"
-#include "io.h"
-
 #include <stdlib.h>
 #include <stdio.h>
 #include <stdarg.h>
 #include <string.h>
-#include <netdb.h>
-#include <unistd.h>
-#include <sys/time.h>
-#include <sys/types.h>
-#include <sys/socket.h>
-#include <sys/stat.h>
-#include <netinet/in.h>
-
-#if (defined(HAVE_SYS_IOCTL_H) && defined(GUESS_WINSIZE))
-/* Needed for SunOS */
-#ifndef BSD_COMP
-#define BSD_COMP
-#endif
-#include <sys/ioctl.h>
-#endif
-
 #include <ctype.h>
 #include <errno.h>
-#include <time.h>
-#include "url.h"
-#include "options.h"
 
+#include "options.h"
+#include "progress.h"
+#include "util.h"
+#include "io.h"
 
 int
 dump_data(UrlResource *rsrc, int sock, FILE *out)

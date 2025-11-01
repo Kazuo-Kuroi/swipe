@@ -5,15 +5,15 @@
 #include <arpa/inet.h>
 #include <netdb.h>
 #include <errno.h>
-
-#include "url.h"
-#include "util.h"
-#include "progress.h"
 #include <mbedtls/net_sockets.h>
 #include <mbedtls/ssl.h>
 #include <mbedtls/ctr_drbg.h>
 #include <mbedtls/entropy.h>
 #include <mbedtls/x509_crt.h>
+
+#include "url.h"
+#include "util.h"
+#include "progress.h"
 
 #define GEMINI_PORT 1965
 #define GEMINI_BUF_SIZE 8192

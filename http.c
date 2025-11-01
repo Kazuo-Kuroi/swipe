@@ -1,4 +1,4 @@
-#include <config.h>
+#include "config.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -6,8 +6,15 @@
 #include <errno.h>
 #include <unistd.h>
 #include <ctype.h>
-#include <sys/types.h>
 #include <pwd.h>
+
+#include <sys/types.h>
+
+#include <mbedtls/ssl.h>
+#include <mbedtls/entropy.h>
+#include <mbedtls/ctr_drbg.h>
+#include <mbedtls/x509_crt.h>
+#include <mbedtls/net_sockets.h>
 
 #include "url.h"
 #include "util.h"
@@ -41,13 +48,6 @@ struct _HttpHeaderEntry {
     char *key;
     char *value;
 };
-
-#ifdef USE_SSL
-#include <mbedtls/ssl.h>
-#include <mbedtls/entropy.h>
-#include <mbedtls/ctr_drbg.h>
-#include <mbedtls/x509_crt.h>
-#include <mbedtls/net_sockets.h>
 
 /* Simple wrapper struct for mbedTLS SSL session */
 typedef struct {
@@ -124,7 +124,6 @@ ssl_close(SSLSession *sess)
     mbedtls_ctr_drbg_free(&sess->ctr_drbg);
     mbedtls_entropy_free(&sess->entropy);
 }
-#endif /* USE_SSL */
 
 static char *
 build_request(UrlResource *rsrc)
