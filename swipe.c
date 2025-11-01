@@ -150,15 +150,13 @@ int main(int argc, char *argv[])
 
         if (!rsrc->outfile && u->file)
             rsrc->outfile = strdup(u->file);
+if (rsrc->outfile_offset) {
+    fprintf(stderr, "setting resume on existing file `%s' at %ld bytes\n",
+            rsrc->outfile, rsrc->outfile_offset);
+    rsrc->options |= OPT_RESUME;
+    rsrc->options &= ~OPT_NORESUME;  /* clear NORESUME */
+}
 
-        if (rsrc->outfile) {
-            rsrc->outfile_offset = get_file_size(rsrc->outfile);
-            if (rsrc->outfile_offset && !(rsrc->options & OPT_NORESUME)) {
-                fprintf(stderr, "setting resume on existing file `%s' at %ld bytes\n",
-                        rsrc->outfile, rsrc->outfile_offset);
-                rsrc->options |= OPT_RESUME;
-            }
-        }
 
         if (u->username && !u->password) {
             char *prompt = strconcat("Password for ", u->username, "@", u->host, ": ", NULL);
