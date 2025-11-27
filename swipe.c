@@ -55,7 +55,7 @@ usage(int verbose)
                 "for one.\n"
                "\n"
                "swipe is free software and has NO WARRANTY. See the file "
-               "COPYING for details.\n", PROGRESS_SETTING);
+               "LICENSE for details.\n", PROGRESS_SETTING);
 
         exit(1);
 }
