@@ -15,10 +15,10 @@ OBJS = ftp.o http.o gemini.o io.o options.o net_func.o swipe.o url.o progress.o 
 all: swipe
 
 swipe: $(OBJS)
-        $(CC) $(CFLAGS) -o $@ $(OBJS) $(MBEDTLS_LDFLAGS)
+	$(CC) $(CFLAGS) -o $@ $(OBJS) $(MBEDTLS_LDFLAGS)
 
 .c.o:
-        $(CC) $(CFLAGS) $(MBEDTLS_CFLAGS) -c $<
+	$(CC) $(CFLAGS) $(MBEDTLS_CFLAGS) -c $<
 
 clean:
-        rm -f *.o swipe
+	rm -f *.o swipe

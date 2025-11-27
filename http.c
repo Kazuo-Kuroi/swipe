@@ -139,9 +139,18 @@ build_request(UrlResource *rsrc)
     path = (u->path && *u->path) ? u->path : "/";
     host = (u->host && *u->host) ? u->host : "localhost";
 
+#if !defined(__sgi) /* IRIX snprintf() isn't c99 compatible*/
     len = snprintf(NULL, 0,
                    "GET %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: %s\r\nConnection: close\r\n\r\n",
                    path, host, USER_AGENT) + 1;
+#else
+    len = strlen("GET  HTTP/1.1\r\nHost: \r\nUser-Agent: \r\nConnection: close\r\n\r\n")
+        + strlen(path)
+        + strlen(host)
+        + strlen(USER_AGENT)
+        + 1;
+#endif
+
     request = malloc(len);
     if (!request) return NULL;
 
@@ -164,6 +173,27 @@ http_transfer(UrlResource *rsrc)
     SSLSession sess;
 #endif
     int ret = 0;
+
+/* Ensure output filename is valid */
+if (!rsrc->outfile || !*rsrc->outfile) {
+    const char *path = u->path ? u->path : "/";
+    const char *last = strrchr(path, '/');
+    if (last && *(last+1)) {
+        /* URL ends with a filename, use it */
+        rsrc->outfile = strdup(last + 1);
+    } else {
+        /* URL ends with '/' or path is empty, use index.html */
+        rsrc->outfile = strdup("index.html");
+    }
+    if (!rsrc->outfile) {
+        report(ERR, "Failed to allocate default output filename");
+#ifdef USE_SSL
+        if (use_ssl) ssl_close(&sess);
+#endif
+        close(sock);
+        return 0;
+    }
+}
 
     if (!u) return 0;
     if (!u->port)
