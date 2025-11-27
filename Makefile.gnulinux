@@ -2,7 +2,7 @@
 
 .SUFFIXES: .c .o
 
-CC      = cc
+CC      = gcc
 # DO NOT USE -O2 or -O3
 CFLAGS  = -g -I. -DUSE_SSL
 PREFIX  = /usr/local

@@ -27,7 +27,7 @@
 
 ## Build Instructions
 
-swipe is designed currently for POSIX, tested on NetBSD and IRIX, support 
+swipe is designed currently for POSIX, tested on Ubuntu, NetBSD and IRIX, support 
 for other platforms is welcomed!
 
 You must have:
@@ -37,7 +37,7 @@ a decent make, e.g. gnu make or smake
 
 Edit config.h 
 
-Building is as simple as typing make to get usage. 
+make -f the appropriate makefile after REVIEWING IT FOR PATH INFO
 
 Installation is not yet fully supported. Please install manually.
 
