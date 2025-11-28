@@ -262,3 +262,4 @@ if (!rsrc->outfile || !*rsrc->outfile) {
 
     return ret;
 }
+

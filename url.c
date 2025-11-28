@@ -135,10 +135,15 @@ static const char *extract_pathfile(const char *s, Url *u)
         return s;
 
     const char *slash = strrchr(s, '/');
+
+    /* Set full path first */
+    u->path = strdup(s);
+
     if (slash) {
-        u->path = strndup(s, slash - s + 1);
+        /* Extract file name */
         u->file = strdup(slash + 1);
     } else {
+        /* Whole thing is a file name */
         u->file = strdup(s);
     }
 
@@ -170,3 +175,4 @@ Url *url_init(Url *u, const char *string)
 
     return u;
 }
+
